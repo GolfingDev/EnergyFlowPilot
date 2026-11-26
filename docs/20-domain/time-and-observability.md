@@ -46,6 +46,7 @@ messages. The rules are pure Business code (`Business/Operations/`).
 | Keine Victron-Messwerte (`victron-mqtt-silent`) | no Victron MQTT message received (not merely "connected") | 5 minutes |
 | Speicherplatz knapp (`database-disk-low`) | less than 2 GB free on the volume of the database | at once |
 | Datensicherung überfällig (`backup-overdue`) | `backup-last-success` in the database's directory is older than 36 hours; no file, no alert | at once |
+| Update fehlgeschlagen (`deployment-failed`) | `deploy-status` in the database's directory says `result=failed` (written by `scripts/deploy/update-linux.sh`, see `docs/30-operations/security-and-deployment.md`); ends with the next successful update | at once |
 
 - One message when an alert starts (what is wrong and since when, `Europe/Berlin`), a reminder every 6 hours while
   it lasts, one message when it is over ("Wieder in Ordnung"). Each alert has its own notification tag, so a

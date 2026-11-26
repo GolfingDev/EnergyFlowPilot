@@ -362,6 +362,33 @@ public sealed class OperationsAlertBackgroundServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AFailedUpdateAlertsAndASuccessfulOneEndsTheAlert()
+    {
+        var service = Service();
+        var status = Path.Combine(directory, OperationsAlertPaths.DeployStatusFileName);
+        File.WriteAllText(status, "result=failed\nrevision=5211142095c0d23aadd\natUtc=2026-11-14T12:00:00Z\nmessage=Schritt \"Backend-Build\" fehlgeschlagen\n");
+        await RunAsync(service, 1, "Active");
+        Assert.Equal("efp-alert-deployment-failed", Assert.Single(sender.Sent).Tag);
+        Assert.Contains("Version 5211142 ist fehlgeschlagen: Schritt \"Backend-Build\" fehlgeschlagen.", sender.Sent[0].Body);
+
+        File.WriteAllText(status, "result=ok\nrevision=6000000\natUtc=2026-11-14T13:00:00Z\nmessage=Update erfolgreich\n");
+        await RunAsync(service, 1, "Active");
+        Assert.Equal(2, sender.Sent.Count);
+        Assert.StartsWith("Wieder in Ordnung: Update fehlgeschlagen", sender.Sent[1].Title);
+    }
+
+    [Fact]
+    public void AMissingOrUnreadableUpdateStatusIsNoFailure()
+    {
+        var status = Path.Combine(directory, OperationsAlertPaths.DeployStatusFileName);
+        Assert.Null(OperationsSnapshotReader.ReadDeploymentFailure(status));
+        File.WriteAllText(status, "irgendwas\n");
+        Assert.Null(OperationsSnapshotReader.ReadDeploymentFailure(status));
+        File.WriteAllText(status, "result=failed\n");
+        Assert.Equal("Ursache unbekannt", OperationsSnapshotReader.ReadDeploymentFailure(status)!.Message);
+    }
+
+    [Fact]
     public void AnInMemoryDatabaseHasNoDirectoryToWatch()
     {
         Assert.Null(OperationsAlertPaths.FromConnectionString("Data Source=:memory:").DatabaseDirectory);

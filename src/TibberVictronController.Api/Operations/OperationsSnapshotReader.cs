@@ -14,6 +14,9 @@ public sealed record OperationsAlertPaths(string? DatabaseDirectory)
     /// <summary>Written by <c>scripts/backup/backup-linux.sh</c> after every complete run: UTC time and archive name.</summary>
     public const string BackupMarkerFileName = "backup-last-success";
 
+    /// <summary>Written by <c>scripts/deploy/update-linux.sh</c> after every update attempt: key=value lines.</summary>
+    public const string DeployStatusFileName = "deploy-status";
+
     public static OperationsAlertPaths FromConnectionString(string connectionString)
     {
         var dataSource = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(connectionString).DataSource;
@@ -53,7 +56,8 @@ public sealed class OperationsSnapshotReader(JointBatteryExecutionState executio
             // Set only when a message was received and parsed; "Connected" alone says nothing about data.
             VictronLastMessageAtUtc = mqtt.LastSuccessfulMessageAtUtc ?? observedSinceUtc,
             DatabaseVolumeFreeBytes = paths.DatabaseDirectory is { } directory ? FreeBytes(directory) : null,
-            LastBackupSuccessAtUtc = paths.DatabaseDirectory is { } backupDirectory ? ReadBackupMarker(Path.Combine(backupDirectory, OperationsAlertPaths.BackupMarkerFileName)) : null
+            LastBackupSuccessAtUtc = paths.DatabaseDirectory is { } backupDirectory ? ReadBackupMarker(Path.Combine(backupDirectory, OperationsAlertPaths.BackupMarkerFileName)) : null,
+            LastDeploymentFailure = paths.DatabaseDirectory is { } statusDirectory ? ReadDeploymentFailure(Path.Combine(statusDirectory, OperationsAlertPaths.DeployStatusFileName)) : null
         };
     }
 
@@ -72,6 +76,27 @@ public sealed class OperationsSnapshotReader(JointBatteryExecutionState executio
             return string.IsNullOrEmpty(name) ? null : new DriveInfo(name).AvailableFreeSpace;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The last update attempt when it failed; null when it succeeded, nothing was recorded or the file is unreadable.</summary>
+    public static DeploymentFailure? ReadDeploymentFailure(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            var values = File.ReadLines(path).Select(line => line.Split('=', 2)).Where(parts => parts.Length == 2)
+                .GroupBy(parts => parts[0].Trim()).ToDictionary(group => group.Key, group => group.First()[1].Trim());
+            if (!values.TryGetValue("result", out var result) || result != "failed") return null;
+            var failedAt = values.TryGetValue("atUtc", out var at) &&
+                DateTimeOffset.TryParse(at, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
+                ? parsed.ToUniversalTime() : new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero);
+            return new(values.GetValueOrDefault("revision") ?? "unbekannt", failedAt,
+                values.GetValueOrDefault("message") is { Length: > 0 } message ? message.TrimEnd('.') : "Ursache unbekannt");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return null;
         }

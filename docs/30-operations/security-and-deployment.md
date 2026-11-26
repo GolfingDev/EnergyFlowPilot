@@ -44,7 +44,15 @@ Planned deployment components:
 
 ## Automatic Linux Updates
 
-The Raspberry Pi deployment can be updated from Git by cron. The periodic job should run `scripts/deploy/auto-update-linux.sh`; that script fetches the configured branch, compares the local checkout with `origin/<branch>`, and only calls `scripts/deploy/update-linux.sh` when a fast-forward update is available.
+The Raspberry Pi deployment can be updated from Git by cron. The periodic job should run `scripts/deploy/auto-update-linux.sh`; that script fetches the configured branch and compares `origin/<branch>` with the **installed** revision, not with the checkout.
+
+Since 2026-11-26 (before, a build that failed after the pull was taken for done and never retried, and a broken check in the update script blocked every later update):
+
+- **Installed revision:** `update-linux.sh` writes `/opt/<app-name>/deployed-revision` only after the new version has started. Without that file (installations from before) the checkout counts as installed.
+- **Order:** the auto updater pulls first (fast-forward only) and then starts the update script from the new checkout with `SKIP_GIT_UPDATE=1`, so a fix in the update script applies to the update that brings it.
+- **Start check and rollback:** the running version is kept in `/opt/<app-name>/api-previous` and `/opt/<app-name>/frontend-previous` before it is replaced. The new version counts as started when `/health` answers (HTTP 200 or 503: 503 reports the devices or their data, not the code) and the service is still running 20 seconds later. Otherwise, or when copying the files fails, the previous version is put back and started. The database is not rolled back; schema changes are additive only.
+- **Retry:** a revision whose update failed is retried at most every 60 minutes (`FAILED_RETRY_MINUTES`), so a build that fails for good does not load the Pi every five minutes. A new commit is tried at once.
+- **Status:** every attempt writes `/var/lib/<app-name>/deploy-status` (`result=ok|failed`, `revision`, `atUtc`, `message` with the failed step). While it says `failed`, the operations alerts send the push message "Update fehlgeschlagen" (`docs/20-domain/time-and-observability.md`). If neither the new nor the previous version starts, there is no process left to send it.
 
 Example root crontab entry:
 

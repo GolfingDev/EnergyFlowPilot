@@ -29,7 +29,16 @@ public sealed record OperationsSnapshot
 
     /// <summary>Null when no backup has ever completed, i.e. the backup is not installed.</summary>
     public DateTimeOffset? LastBackupSuccessAtUtc { get; init; }
+
+    /// <summary>The last automatic update attempt failed; null when it succeeded or nothing was recorded yet.</summary>
+    public DeploymentFailure? LastDeploymentFailure { get; init; }
 }
+
+/// <summary>
+/// A failed update as recorded by <c>scripts/deploy/update-linux.sh</c>: the Git revision it tried, when, and a fixed
+/// German text of the step that failed (never a command output).
+/// </summary>
+public sealed record DeploymentFailure(string Revision, DateTimeOffset FailedAtUtc, string Message);
 
 /// <summary>Turns a snapshot into the problems present now, with their German texts, hold times and stable ids.</summary>
 public static class OperationsAlertConditions
@@ -39,6 +48,7 @@ public static class OperationsAlertConditions
     public const string VictronMqttSilentId = "victron-mqtt-silent";
     public const string DatabaseDiskLowId = "database-disk-low";
     public const string BackupOverdueId = "backup-overdue";
+    public const string DeploymentFailedId = "deployment-failed";
 
     public static readonly TimeSpan JointExecutionHoldTime = TimeSpan.FromMinutes(10);
     public static readonly TimeSpan JointPlanHoldTime = TimeSpan.FromMinutes(15);
@@ -81,6 +91,13 @@ public static class OperationsAlertConditions
             problems.Add(new(BackupOverdueId, "Datensicherung überfällig",
                 $"Die letzte erfolgreiche Datensicherung ist vom {OperationsAlertMessage.LocalTime(backup, displayZone)}.",
                 TimeSpan.Zero, TimeSpan.Zero, backup + BackupMaximumAge));
+
+        // The running API is the previous version (rolled back) or the old one (build failed before the switch);
+        // either way the new code is not live, and the update is retried at most hourly until it succeeds.
+        if (snapshot.LastDeploymentFailure is { } deployment)
+            problems.Add(new(DeploymentFailedId, "Update fehlgeschlagen",
+                $"Das automatische Update auf Version {deployment.Revision[..Math.Min(7, deployment.Revision.Length)]} ist fehlgeschlagen: {deployment.Message}. Es wird höchstens stündlich erneut versucht.",
+                TimeSpan.Zero, TimeSpan.Zero, deployment.FailedAtUtc));
 
         return problems;
     }

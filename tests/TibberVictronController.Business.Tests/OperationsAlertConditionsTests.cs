@@ -88,6 +88,18 @@ public sealed class OperationsAlertConditionsTests
     }
 
     [Fact]
+    public void AFailedUpdateIsAProblemAtOnceAndNamesVersionAndStep()
+    {
+        var failure = new DeploymentFailure("5211142095c0d23aadd", Now.AddMinutes(-4), "Die neue Version startet nicht; die vorherige Version 4e703fd laeuft wieder");
+        var problem = Assert.Single(Evaluate(Healthy with { LastDeploymentFailure = failure }));
+
+        Assert.Equal(OperationsAlertConditions.DeploymentFailedId, problem.Id);
+        Assert.Equal("Update fehlgeschlagen", problem.Title);
+        Assert.Equal("Das automatische Update auf Version 5211142 ist fehlgeschlagen: Die neue Version startet nicht; die vorherige Version 4e703fd laeuft wieder. Es wird höchstens stündlich erneut versucht.", problem.Detail);
+        Assert.Equal(Now.AddMinutes(-4), problem.KnownSinceUtc);
+    }
+
+    [Fact]
     public void ABackupOlderThanThirtySixHoursIsAProblem()
     {
         Assert.Empty(Evaluate(Healthy with { LastBackupSuccessAtUtc = Now.AddHours(-36) }));
