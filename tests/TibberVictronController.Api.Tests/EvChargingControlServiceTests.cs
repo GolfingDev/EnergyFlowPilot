@@ -195,6 +195,7 @@ public sealed class EvChargingControlServiceTests : IDisposable
         public Task UpdateMeterAsync(int transactionId, double meterWh, DateTimeOffset measuredAtUtc, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<EvChargingSession?> StopAsync(int transactionId, double meterStopWh, DateTimeOffset stoppedAtUtc, string? reason, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<EvChargingSession>> GetRecentAsync(int maxCount, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<EvChargingSession>> GetOverlappingAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task MarkBaseChoiceAskedAsync(int transactionId, DateTimeOffset askedAtUtc, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<bool> SetBaseChargeModeAsync(int transactionId, EvBaseChargeMode mode, string decidedBy, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<bool> SetStoppedByUserAsync(int transactionId, bool stopped, string by, CancellationToken cancellationToken = default) => throw new NotSupportedException();

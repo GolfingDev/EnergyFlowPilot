@@ -20,12 +20,20 @@ public sealed class WeishauptEnergyHistoryService(IWeishauptBiblockTelemetryRepo
         var start = end.AddDays(-days);
         var previousStart = start.AddDays(-days);
         var samples = await telemetry.GetSamplesAsync(previousStart, end.AddHours(1), ct);
-        // First observation per hour approximates its boundary; retain actual times to expose imprecision.
-        var readings = samples.Where(s => s.MeasuredAtUtc <= requestedEnd)
-            .OrderBy(s => s.MeasuredAtUtc).GroupBy(s => Hour(s.MeasuredAtUtc))
-            .ToDictionary(g => g.Key, g => g.First());
+        var readings = Readings(samples.Where(s => s.MeasuredAtUtc <= requestedEnd));
         return new(start, end, Build(start, end, readings), Build(previousStart, start, readings));
     }
+
+    /// <summary>
+    /// Hourly consumption from <paramref name="start"/> to <paramref name="end"/> (whole UTC hours) from the given samples,
+    /// which must include the hour after the end; also feeds the permanent hourly history of the cost split.
+    /// </summary>
+    public static IReadOnlyList<WeishauptEnergyHour> BuildHours(IEnumerable<WeishauptBiblockTelemetrySample> samples,
+        DateTimeOffset start, DateTimeOffset end) => Build(Hour(start), Hour(end), Readings(samples));
+
+    // First observation per hour approximates its boundary; retain actual times to expose imprecision.
+    private static Dictionary<DateTimeOffset, WeishauptBiblockTelemetrySample> Readings(IEnumerable<WeishauptBiblockTelemetrySample> samples) =>
+        samples.OrderBy(s => s.MeasuredAtUtc).GroupBy(s => Hour(s.MeasuredAtUtc)).ToDictionary(g => g.Key, g => g.First());
 
     private static IReadOnlyList<WeishauptEnergyHour> Build(DateTimeOffset start, DateTimeOffset end,
         IReadOnlyDictionary<DateTimeOffset, WeishauptBiblockTelemetrySample> readings)

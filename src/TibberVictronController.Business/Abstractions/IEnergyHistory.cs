@@ -24,3 +24,18 @@ public interface IEnergyQuarterHourRepository
     /// <summary>Inserts or replaces the given quarter hours (by slot start).</summary>
     Task SaveAsync(IReadOnlyCollection<EnergyQuarterHour> quarterHours, CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Permanently stored hourly electrical consumption of the heat pump, derived from its internal counters (kept when the
+/// telemetry samples are deleted after their retention).
+/// </summary>
+public interface IHeatPumpEnergyHourRepository
+{
+    Task<IReadOnlyList<HeatPumpEnergyHour>> GetAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken cancellationToken = default);
+
+    /// <summary>Start of the latest stored hour; null before the first one.</summary>
+    Task<DateTimeOffset?> GetLatestHourAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Inserts or replaces the given hours (by hour start).</summary>
+    Task SaveAsync(IReadOnlyCollection<HeatPumpEnergyHour> hours, CancellationToken cancellationToken = default);
+}

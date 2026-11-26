@@ -147,7 +147,7 @@ SELECT 'victron', '0', "AccountingDate", "Currency", "GridChargedEnergyKwh", "Gr
     {
         var databaseCreator = dbContext.GetService<IRelationalDatabaseCreator>();
 
-        foreach (var tableName in new[] { "BatterySavingsDailySummaries", "LiveConsumptionSamples", "ConsumptionDayProfiles", "HomematicClimateSamples", "WeishauptBiblockTelemetrySamples", "WeishauptHotWaterControlStates", "ConsumptionDailySummaries", "EvChargingSessions", "EvTrips", "PvForecastSnapshots", "CarSamples", "UserCalendars", "WebPushSubscriptions", "WebPushKeys", "PriceForecastSnapshots", "EnergyQuarterHours", "PublishedPriceSlots" })
+        foreach (var tableName in new[] { "BatterySavingsDailySummaries", "LiveConsumptionSamples", "ConsumptionDayProfiles", "HomematicClimateSamples", "WeishauptBiblockTelemetrySamples", "WeishauptHotWaterControlStates", "ConsumptionDailySummaries", "EvChargingSessions", "EvTrips", "PvForecastSnapshots", "CarSamples", "UserCalendars", "WebPushSubscriptions", "WebPushKeys", "PriceForecastSnapshots", "EnergyQuarterHours", "PublishedPriceSlots", "HeatPumpEnergyHours" })
         {
             if (await databaseCreator.HasTablesAsync(cancellationToken) &&
                 await TableExistsAsync(tableName, cancellationToken))
@@ -329,6 +329,18 @@ CREATE TABLE IF NOT EXISTS "EnergyQuarterHours" (
     "EvChargingKwh" REAL NULL,
     "PriceCoveredSeconds" INTEGER NOT NULL,
     "PricePerKwh" TEXT NULL,
+    "ComputedAtUtc" INTEGER NOT NULL
+);
+""";
+        }
+
+        // Additive (2026-11-26): hourly heat pump consumption for the cost split, kept beyond the telemetry retention.
+        if (tableName == "HeatPumpEnergyHours")
+        {
+            return """
+CREATE TABLE IF NOT EXISTS "HeatPumpEnergyHours" (
+    "HourStartUtc" INTEGER NOT NULL CONSTRAINT "PK_HeatPumpEnergyHours" PRIMARY KEY,
+    "ElectricalKwh" REAL NOT NULL,
     "ComputedAtUtc" INTEGER NOT NULL
 );
 """;

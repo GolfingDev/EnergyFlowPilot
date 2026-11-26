@@ -184,6 +184,10 @@ verwendet, bei Mitternacht einschließlich des abgeschlossenen Vortageszählers.
 Zählerwechsel richten sich nach Europe/Berlin, Diagrammzeiten nach der Ortszeit des
 Browsers. UTC-Stunden bleiben beim Sommerzeitwechsel eindeutig und gleich lang.
 
+Seit 26.11.2026 werden dieselben Stundenwerte zusätzlich dauerhaft in `HeatPumpEnergyHours`
+gespeichert und für die Kostenaufteilung verwendet (`docs/20-domain/energy-costs.md`, Schritt 5);
+sie bleiben nach Ablauf der Telemetrie-Aufbewahrung erhalten.
+
 Die internen Stromzähler haben nur 1-kWh-Auflösung. Stündliche Differenzen sind daher
 grob und zeitlich vom Abfrageintervall abhängig. Summen beziehen sich ausschließlich
 auf verfügbare Intervalle. Prozentvergleiche erscheinen nur bei vollständigen Daten

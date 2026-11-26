@@ -103,6 +103,16 @@ calculated with the tariff surcharge in force when they were recorded.
 Important columns: `Source`, `Currency`, `SlotStartUtc` (key), `SlotEndUtc`, `PricePerKwh` (REAL), `RecordedAtUtc`,
 `Origin`. No retention: about 35,000 rows per year.
 
+### HeatPumpEnergyHours
+
+Added 2026-11-26 for the cost split (`docs/20-domain/energy-costs.md`, step 5). Electrical consumption of the whole heat
+pump per UTC hour, from the difference of its internal whole-kWh counters (same rules as
+`GET /api/weishaupt/energy-history`). `EnergyHistoryBackgroundService` writes it every 15 minutes for the last hours;
+after a start it catches up from the latest stored hour, the first time over the whole telemetry retention (400 days,
+chunks of 7 days). Only measured hours are stored, so a recalculation after `WeishauptBiblockTelemetrySamples` were
+deleted never replaces a value. Columns: `HourStartUtc` (key), `ElectricalKwh` (REAL), `ComputedAtUtc`. No retention:
+about 8,800 rows per year.
+
 ### DecisionLogReasons
 
 Stores structured reasons for a Battery Decision Engine decision.

@@ -52,6 +52,7 @@ public sealed class ControllerDbContext : DbContext
 
     public DbSet<EnergyQuarterHourEntity> EnergyQuarterHours => Set<EnergyQuarterHourEntity>();
     public DbSet<PublishedPriceSlotEntity> PublishedPriceSlots => Set<PublishedPriceSlotEntity>();
+    public DbSet<HeatPumpEnergyHourEntity> HeatPumpEnergyHours => Set<HeatPumpEnergyHourEntity>();
 
     public DbSet<UserCalendarEntity> UserCalendars => Set<UserCalendarEntity>();
 
@@ -114,6 +115,13 @@ public sealed class ControllerDbContext : DbContext
             entity.Property(slot => slot.SlotStartUtc).HasConversion(DateTimeOffsetToUnixMillisecondsConverter);
             entity.Property(slot => slot.ComputedAtUtc).HasConversion(DateTimeOffsetToUnixMillisecondsConverter);
             entity.Property(slot => slot.GridSource).HasMaxLength(16);
+        });
+        modelBuilder.Entity<HeatPumpEnergyHourEntity>(entity =>
+        {
+            entity.ToTable("HeatPumpEnergyHours");
+            entity.HasKey(hour => hour.HourStartUtc);
+            entity.Property(hour => hour.HourStartUtc).HasConversion(DateTimeOffsetToUnixMillisecondsConverter);
+            entity.Property(hour => hour.ComputedAtUtc).HasConversion(DateTimeOffsetToUnixMillisecondsConverter);
         });
         modelBuilder.Entity<PublishedPriceSlotEntity>(entity =>
         {

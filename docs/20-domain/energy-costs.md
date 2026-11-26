@@ -90,6 +90,52 @@ the selected design; charts use chart.js.
   the navigation row below 1160 px, the Zentrale phone bar shrinks its labels below 420 px; otherwise five or six
   entries overlapped or widened the page.
 
+## Cost split onto consumers and parties (step 5)
+
+Operator request 2026-11-26: split the electricity onto heat pump, cars and the rest without extra meters, price it by
+consumption and aggregate it per period, so the cost can be shared among the people living in the house. Operator
+decisions (2026-11-26): price by source mix; PV consumed directly also at the feed-in compensation; one key for all
+shared costs; history before the house balance from the E3/DC via RSCP (next step).
+
+- **Consumers:** cars = wallbox energy per quarter hour (`EnergyQuarterHours.EvChargingKwh`); heat pump = hourly
+  difference of its internal counter (`HeatPumpEnergyHours`, whole kWh, not calibrated); household rest = house
+  consumption − cars − heat pump (includes conversion losses and measurement differences, can be slightly negative in
+  a single hour).
+- **Price of a quarter hour** (only where the house balance is measured): the house takes PV first, then battery
+  energy, then grid; export is PV surplus first, then battery; battery charging takes the remaining PV, then grid.
+  Grid import costs the dynamic price of the quarter hour, without one the fallback price (`costSplit.config`,
+  initially 0.29 EUR/kWh). PV costs the feed-in compensation of the tariff period (fallback
+  `gridFeedIn.compensationPricePerKwh`): what the PV owner gives up. Battery energy costs the average price of what is
+  stored (both batteries as one store; PV charged at the feed-in compensation, grid charged at its price). Measured
+  charging and discharging of the same quarter hour (transfer between the batteries) cancel out. Energy discharged that
+  the ledger never saw being charged is priced like grid power of that quarter hour.
+- **Charging losses:** battery power is measured on the DC side, so conversion losses are part of the house
+  consumption. Losses inside the batteries make the stored energy smaller than what was charged: the stored energy is
+  capped at the storage capacity of both batteries (`costSplit.config`, default 24 kWh = Victron about 10 + E3/DC
+  about 14) while its cost stays, so the losses raise the price of the energy that comes out again.
+- **Ledger:** it runs from the first measured house balance (2026-10-25) through the evaluated period, so a period
+  gives the same result however it is viewed (a month equals the sum of its days).
+- **Assignment:** a car pays the price mix of the quarter hour it charged in; the heat pump the mix of its UTC hour;
+  the household rest the remaining house cost. Car or heat pump energy in time without a measured house balance is
+  priced at the mean mix of its local calendar month ("Mittelwert der Zeiteinheit") and listed separately; without
+  any measured quarter hour in that month the fallback price applies. Sum of all consumers = house cost + that energy.
+- **Base fee:** shown separately (tariff periods, as in step 2), split by the key.
+- **Parties:** up to 10 parties with shares that add up to 100 %. A car is recognised by the RFID card (OCPP id tag)
+  of the charging session covering most of the quarter hour; each card can be assigned to one party, which pays that
+  car's cost. Heat pump, household rest, cars without an assigned card and the base fee are split by the shares. The
+  feed-in compensation for exported energy is not part of the split (it belongs to the PV owner).
+- **Settings** (`costSplit.config`, JSON, admins edit it on the page, not through the generic settings API): fallback
+  price, storage capacity, parties, cars. RFID card ids are only shown to admins; the split shows cards that are not
+  assigned with their last four characters.
+- **API:** `GET /api/energy-costs/split` and `GET /api/energy-costs/split.csv` (same period parameters as the report;
+  rows per hour/day/month/quarter as the cost table, party totals as columns), `GET/PUT /api/energy-costs/split-config`
+  (admins; GET also lists the cards the wallbox has reported).
+- **Page:** card "Aufteilung nach Verbrauchern" on `/energy-costs` below the charts: source mix of the house, consumer
+  table (consumption, average price, cost, who pays), base fee, total, party table, course per row with CSV, a short
+  calculation note; admins open the key editor from the card.
+- **Not yet:** time before 2026-10-25 (no house balance, no wallbox): next step reads the E3/DC history via RSCP (read
+  only, to be tested on the device by the operator). Before 2026-10-20 the heat pump only has a year counter.
+
 ## Available history (2026-11-08)
 
 | Quantity | From | Source |
@@ -116,6 +162,11 @@ were also exported to `backups/LiveConsumptionSamples-20261108-1622.csv.gz` on t
   correct.
 
 ## Checks
+
+- Cost split (step 5, unit tests): source pricing and the battery ledger, cap at the storage capacity, car per quarter
+  hour and heat pump per hour with the rest taking the remainder, fallback price, monthly mean outside the balance,
+  party shares with assigned and unassigned cards, buckets adding up to the period, key validation, hourly heat pump
+  history never overwritten after the samples are gone. The page was type-checked, not yet looked at in a browser.
 
 - Unit tests (Business): integration and quarter-hour split, gaps without interpolation, house balance with all flows
   and only when complete, negative and missing prices, per-group merge (no downgrade) and idempotent recalculation,

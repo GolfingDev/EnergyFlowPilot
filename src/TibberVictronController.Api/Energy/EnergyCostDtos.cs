@@ -135,9 +135,12 @@ public static class EnergyCostDtoMapper
         _ => $"{period.Start.ToString("d.M.yyyy", German)} – {period.EndExclusive.AddDays(-1).ToString("d.M.yyyy", German)}"
     };
 
-    private static EnergyBucketDto Map(EnergyBucket bucket, EnergyBucketSize size, TimeZoneInfo zone)
+    private static EnergyBucketDto Map(EnergyBucket bucket, EnergyBucketSize size, TimeZoneInfo zone) =>
+        new(bucket.StartUtc, bucket.EndUtc, BucketLabel(bucket.StartUtc, bucket.EndUtc, size, zone), Map(bucket.Totals));
+
+    public static string BucketLabel(DateTimeOffset startUtc, DateTimeOffset endUtc, EnergyBucketSize size, TimeZoneInfo zone)
     {
-        var local = TimeZoneInfo.ConvertTime(bucket.StartUtc, zone);
+        var local = TimeZoneInfo.ConvertTime(startUtc, zone);
         var label = size switch
         {
             EnergyBucketSize.QuarterHour or EnergyBucketSize.Hour => local.ToString("HH:mm", German),
@@ -145,9 +148,9 @@ public static class EnergyCostDtoMapper
             EnergyBucketSize.Month => local.ToString("MMM yyyy", German),
             _ => $"Q{(local.Month - 1) / 3 + 1} {local.Year}"
         };
-        if (size == EnergyBucketSize.Hour && (bucket.EndUtc - bucket.StartUtc).TotalHours <= 1 && local.Hour == 0)
+        if (size == EnergyBucketSize.Hour && (endUtc - startUtc).TotalHours <= 1 && local.Hour == 0)
             label = local.ToString("ddd HH:mm", German);
-        return new EnergyBucketDto(bucket.StartUtc, bucket.EndUtc, label, Map(bucket.Totals));
+        return label;
     }
 
     private static EnergyTotalsDto Map(EnergyTotals totals) => new(

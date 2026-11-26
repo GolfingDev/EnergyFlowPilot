@@ -107,3 +107,51 @@ export interface EnergyChartDataset {
   color: string;
   stack?: string;
 }
+
+export interface CostSplitPartyDto { name: string; sharePercent: number }
+export interface CostSplitVehicleDto { idTag: string; name: string; party: string }
+export interface CostSplitConfigDto {
+  fallbackPricePerKwh: number;
+  storageCapacityKwh: number;
+  parties: CostSplitPartyDto[];
+  vehicles: CostSplitVehicleDto[];
+}
+export interface KnownChargingCardDto { idTag: string; sessions: number; lastStartedAtUtc: string }
+export interface CostSplitConfigResponseDto { config: CostSplitConfigDto; knownCards: KnownChargingCardDto[] }
+
+export interface CostSplitConsumerDto { key: string; label: string; party: string | null; kwh: number; cost: number; pricePerKwh: number | null }
+export interface CostSplitSourceDto { label: string; kwh: number; cost: number; pricePerKwh: number | null }
+export interface CostSplitPartyShareDto {
+  name: string;
+  sharePercent: number;
+  vehicleKwh: number;
+  vehicleCost: number;
+  sharedEnergyCost: number;
+  baseFee: number | null;
+  total: number;
+}
+export interface CostSplitTotalsDto {
+  balanceCoveragePercent: number;
+  heatPumpCoveragePercent: number;
+  houseKwh: number;
+  houseCost: number;
+  sources: CostSplitSourceDto[];
+  fallbackPricedKwh: number;
+  consumers: CostSplitConsumerDto[];
+  unbalancedKwh: number;
+  energyCost: number;
+  baseFee: number | null;
+  baseFeeComplete: boolean;
+  total: number;
+  sharedEnergyCost: number;
+  parties: CostSplitPartyShareDto[];
+}
+export interface CostSplitBucketDto { startUtc: string; endUtc: string; label: string; totals: CostSplitTotalsDto }
+export interface CostSplitReportDto {
+  label: string;
+  evaluatedUntilUtc: string;
+  bucketSize: string;
+  totals: CostSplitTotalsDto;
+  buckets: CostSplitBucketDto[];
+  notes: string[];
+}

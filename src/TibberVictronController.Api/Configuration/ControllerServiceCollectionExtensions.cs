@@ -146,6 +146,14 @@ public static class ControllerServiceCollectionExtensions
         services.AddScoped(provider => new EnergyCostReportService(new EnergyCostReportDependencies(
             provider.GetRequiredService<IEnergyQuarterHourRepository>(), provider.GetRequiredService<IControllerSettingStore>(),
             provider.GetRequiredService<IUtcClock>())));
+        services.AddScoped<IHeatPumpEnergyHourRepository, EfHeatPumpEnergyHourRepository>();
+        services.AddScoped(provider => new HeatPumpEnergyHistoryService(new HeatPumpEnergyHistoryDependencies(
+            provider.GetRequiredService<IWeishauptBiblockTelemetryRepository>(), provider.GetRequiredService<IHeatPumpEnergyHourRepository>(),
+            provider.GetRequiredService<IUtcClock>())));
+        services.AddScoped(provider => new EnergyCostSplitService(new EnergyCostSplitDependencies(
+            provider.GetRequiredService<IEnergyQuarterHourRepository>(), provider.GetRequiredService<IHeatPumpEnergyHourRepository>(),
+            provider.GetRequiredService<IEvChargingSessionRepository>(), provider.GetRequiredService<IControllerSettingStore>(),
+            provider.GetRequiredService<IUtcClock>(), provider.GetRequiredService<EnergyCostReportService>())));
         services.AddSingleton<PvForecastLearning>();
         services.AddHttpClient<IRoutePlanner, OsmRoutePlanner>(client => client.Timeout = TimeSpan.FromSeconds(20));
         services.AddHttpClient<IPlaceSearch, PhotonPlaceSearch>(client => client.Timeout = TimeSpan.FromSeconds(8));

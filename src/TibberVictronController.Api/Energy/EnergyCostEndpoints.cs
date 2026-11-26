@@ -15,7 +15,51 @@ public static class EnergyCostEndpoints
         endpoints.MapGet("/api/energy-costs/day", GetDayAsync).WithName("GetEnergyCostDay").WithTags("EnergyCosts");
         endpoints.MapGet("/api/energy-costs/tariffs", GetTariffsAsync).WithName("GetEnergyTariffPeriods").WithTags("EnergyCosts");
         endpoints.MapPut("/api/energy-costs/tariffs", SaveTariffsAsync).WithName("SaveEnergyTariffPeriods").WithTags("EnergyCosts").RequireAdmin();
+        endpoints.MapGet("/api/energy-costs/split", GetSplitAsync).WithName("GetEnergyCostSplit").WithTags("EnergyCosts");
+        endpoints.MapGet("/api/energy-costs/split.csv", GetSplitCsvAsync).WithName("GetEnergyCostSplitCsv").WithTags("EnergyCosts");
+        // Admins only: the configuration and the known cards contain the RFID card ids.
+        endpoints.MapGet("/api/energy-costs/split-config", GetSplitConfigAsync).WithName("GetEnergyCostSplitConfig").WithTags("EnergyCosts").RequireAdmin();
+        endpoints.MapPut("/api/energy-costs/split-config", SaveSplitConfigAsync).WithName("SaveEnergyCostSplitConfig").WithTags("EnergyCosts").RequireAdmin();
         return endpoints;
+    }
+
+    private static async Task<IResult> GetSplitAsync(string? kind, string? date, string? from, string? to, EnergyCostReportService reports,
+        EnergyCostSplitService split, CancellationToken cancellationToken)
+    {
+        if (await PeriodAsync(kind, date, from, to, reports, cancellationToken) is not { } period)
+            return TypedResults.BadRequest(new { message = "Ungültiger Zeitraum. Erwartet: kind=day|week|month|quarter|year mit date=JJJJ-MM-TT oder kind=custom mit from und to." });
+        var report = await split.GetAsync(period, cancellationToken);
+        return TypedResults.Ok(CostSplitDtoMapper.Map(report, period, await reports.ZoneAsync(cancellationToken)));
+    }
+
+    private static async Task<IResult> GetSplitCsvAsync(string? kind, string? date, string? from, string? to, EnergyCostReportService reports,
+        EnergyCostSplitService split, CancellationToken cancellationToken)
+    {
+        if (await PeriodAsync(kind, date, from, to, reports, cancellationToken) is not { } period)
+            return TypedResults.BadRequest(new { message = "Ungültiger Zeitraum." });
+        var report = await split.GetAsync(period, cancellationToken);
+        var csv = EnergyCostSplitCsv.Write(report, (await split.GetConfigAsync(cancellationToken)).Parties, await reports.ZoneAsync(cancellationToken));
+        var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv)).ToArray();
+        return TypedResults.File(bytes, "text/csv; charset=utf-8",
+            $"stromaufteilung-{period.Start:yyyy-MM-dd}-bis-{period.EndExclusive.AddDays(-1):yyyy-MM-dd}.csv");
+    }
+
+    private static async Task<IResult> GetSplitConfigAsync(EnergyCostSplitService split, CancellationToken cancellationToken) =>
+        TypedResults.Ok(new CostSplitConfigResponseDto(CostSplitDtoMapper.Map(await split.GetConfigAsync(cancellationToken)),
+            (await split.GetKnownCardsAsync(cancellationToken)).Select(card => new KnownChargingCardDto(card.IdTag, card.Sessions, card.LastStartedAtUtc))
+                .ToArray()));
+
+    private static async Task<IResult> SaveSplitConfigAsync(CostSplitConfigDto? request, EnergyCostSplitService split, CancellationToken cancellationToken)
+    {
+        if (request is null) return TypedResults.BadRequest(new { message = "Der Verteilschlüssel fehlt." });
+        try
+        {
+            return TypedResults.Ok(CostSplitDtoMapper.Map(await split.SaveConfigAsync(CostSplitDtoMapper.Map(request), cancellationToken)));
+        }
+        catch (ArgumentException exception)
+        {
+            return TypedResults.BadRequest(new { message = exception.Message });
+        }
     }
 
     private static async Task<IResult> GetReportAsync(string? kind, string? date, string? from, string? to, EnergyCostReportService service,

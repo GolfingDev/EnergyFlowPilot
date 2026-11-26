@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useTheme } from 'vuetify';
 import EnergyChart from '../components/energy/EnergyChart.vue';
 import TariffPeriodsEditor from '../components/energy/TariffPeriodsEditor.vue';
+import CostSplitCard from '../components/energy/CostSplitCard.vue';
 import ApiErrorNotice from '../components/settings/ApiErrorNotice.vue';
 import { addDays, berlinToday, centPerKwh, change, daysBetween, euro, kwh, localDate, missing, percent } from '../components/energy/energyFormat';
 import type { EnergyChartDataset, EnergyCostReportDto, EnergyDayDto, EnergyPeriodKind, EnergyTotalsDto } from '../components/energy/energyTypes';
@@ -78,6 +79,8 @@ function applyCustom(): void {
 const isCurrent = computed(() => !!report.value && report.value.start <= today && today <= report.value.end);
 const canGoForward = computed(() => !!report.value && report.value.end < today);
 const csvUrl = computed(() => `/api/energy-costs/report.csv?${query()}`);
+// Same period as the report; the split loads separately because it reads the whole battery history.
+const splitQuery = computed(() => query().toString());
 
 // ---- Key figures ----------------------------------------------------------------------------------------------
 const totals = computed(() => report.value?.totals ?? null);
@@ -278,6 +281,8 @@ function costCell(totals: EnergyTotalsDto): string {
             chart-label="Kosten im Vergleich zum vorherigen Zeitraum" />
         </section>
       </div>
+
+      <CostSplitCard :query="splitQuery" />
 
       <section class="z-card">
         <div class="z-card__head">

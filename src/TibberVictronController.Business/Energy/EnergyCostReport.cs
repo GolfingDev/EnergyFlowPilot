@@ -128,8 +128,7 @@ public static class EnergyCostReportBuilder
 
         var seriesSize = input.Period.Days <= 1 ? EnergyBucketSize.QuarterHour : input.Period.Days <= 7 ? EnergyBucketSize.Hour
             : input.Period.Days <= 400 ? EnergyBucketSize.Day : EnergyBucketSize.Month;
-        var costSize = input.Period.Days <= 1 ? EnergyBucketSize.Hour : input.Period.Days <= 62 ? EnergyBucketSize.Day
-            : input.Period.Days <= 731 ? EnergyBucketSize.Month : EnergyBucketSize.Quarter;
+        var costSize = CostBucketSize(input.Period);
         EnergyBucket[] BucketsOf(EnergyBucketSize size) => Buckets(input.Period, size, zone)
             .Where(bucket => bucket.Start < until)
             .Select(bucket => new EnergyBucket(bucket.Start, bucket.End,
@@ -237,7 +236,7 @@ public static class EnergyCostReportBuilder
     }
 
     // The base fee of each local day, for the part of the day inside the window (DST days have 23 or 25 hours).
-    private static (decimal? Fee, bool Complete) BaseFee(DateTimeOffset fromUtc, DateTimeOffset toUtc, IReadOnlyList<TariffPeriod> tariffs, TimeZoneInfo zone)
+    public static (decimal? Fee, bool Complete) BaseFee(DateTimeOffset fromUtc, DateTimeOffset toUtc, IReadOnlyList<TariffPeriod> tariffs, TimeZoneInfo zone)
     {
         decimal sum = 0;
         bool any = false, complete = true;
@@ -333,6 +332,13 @@ public static class EnergyCostReportBuilder
                 : $"{averages.ExcludedDays.Count} Tage ohne ausreichende Messung zählen nicht zu den Tagesdurchschnitten.");
         return notes;
     }
+
+    /// <summary>Rows of the cost table: hours of a day, days up to two months, months up to two years, quarters beyond.</summary>
+    public static EnergyBucketSize CostBucketSize(EnergyPeriod period) => period.Days <= 1 ? EnergyBucketSize.Hour
+        : period.Days <= 62 ? EnergyBucketSize.Day : period.Days <= 731 ? EnergyBucketSize.Month : EnergyBucketSize.Quarter;
+
+    public static IReadOnlyList<EnergyTimeRange> BucketRanges(EnergyPeriod period, EnergyBucketSize size, TimeZoneInfo zone) =>
+        Buckets(period, size, zone).Select(bucket => new EnergyTimeRange(bucket.Start, bucket.End)).ToArray();
 
     private static IEnumerable<(DateTimeOffset Start, DateTimeOffset End)> Buckets(EnergyPeriod period, EnergyBucketSize size, TimeZoneInfo zone)
     {

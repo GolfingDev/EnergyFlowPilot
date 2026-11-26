@@ -17,6 +17,9 @@ public interface IEvChargingSessionRepository
 
     Task<IReadOnlyList<EvChargingSession>> GetRecentAsync(int maxCount, CancellationToken cancellationToken = default);
 
+    /// <summary>Sessions that started before <paramref name="toUtc"/> and were still running at <paramref name="fromUtc"/>, oldest first.</summary>
+    Task<IReadOnlyList<EvChargingSession>> GetOverlappingAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken cancellationToken = default);
+
     Task MarkBaseChoiceAskedAsync(int transactionId, DateTimeOffset askedAtUtc, CancellationToken cancellationToken = default);
 
     /// <summary>Stores the driver's answer; false when the session is unknown or already finished.</summary>

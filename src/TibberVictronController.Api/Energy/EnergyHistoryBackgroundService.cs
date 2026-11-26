@@ -15,7 +15,11 @@ public sealed class EnergyHistoryBackgroundService(IServiceScopeFactory scopes, 
 {
     private static readonly TimeSpan RecentWindow = TimeSpan.FromHours(3);
     private static readonly TimeSpan BackfillPause = TimeSpan.FromSeconds(5);
+    // The telemetry keeps 400 days by default; older samples do not exist any more.
+    private static readonly TimeSpan HeatPumpBackfillWindow = TimeSpan.FromDays(400);
+    private static readonly TimeSpan HeatPumpChunk = TimeSpan.FromDays(7);
     private DateOnly finalizedDay;
+    private DateTimeOffset? heatPumpCheckedUntil;
 
     /// <summary>Wait before the first run, so the start-up (database, MQTT) settles first.</summary>
     public TimeSpan StartupDelay { get; init; } = TimeSpan.FromMinutes(3);
@@ -40,6 +44,8 @@ public sealed class EnergyHistoryBackgroundService(IServiceScopeFactory scopes, 
                     await RecalculateAsync(dayStart.AddDays(-1), dayStart, stoppingToken);
                     finalizedDay = today;
                 }
+
+                await UpdateHeatPumpAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -88,6 +94,35 @@ public sealed class EnergyHistoryBackgroundService(IServiceScopeFactory scopes, 
         }
 
         logger.LogInformation("Energieverlauf: Nachberechnung abgeschlossen ({Days} Tage).", days);
+    }
+
+    /// <summary>
+    /// Hourly heat pump consumption for the cost split. After a start, one pass from the latest stored hour (or, the first
+    /// time, over the whole telemetry retention) in chunks; then only the last hours, so a missing heat pump costs little.
+    /// </summary>
+    private async Task UpdateHeatPumpAsync(CancellationToken cancellationToken)
+    {
+        var now = clock.UtcNow;
+        DateTimeOffset from;
+        if (heatPumpCheckedUntil is { } checkedUntil)
+            from = checkedUntil - RecentWindow;
+        else
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var latest = await scope.ServiceProvider.GetRequiredService<HeatPumpEnergyHistoryService>().GetLatestHourAsync(cancellationToken);
+            from = latest is { } hour ? hour - RecentWindow : now - HeatPumpBackfillWindow;
+        }
+
+        for (var start = from; start < now; start += HeatPumpChunk)
+        {
+            var end = start + HeatPumpChunk < now ? start + HeatPumpChunk : now;
+            int written;
+            await using (var scope = scopes.CreateAsyncScope())
+                written = await scope.ServiceProvider.GetRequiredService<HeatPumpEnergyHistoryService>().RecalculateAsync(start, end, cancellationToken);
+            if (written > 0 && end < now) await Task.Delay(BackfillPause, cancellationToken);
+        }
+
+        heatPumpCheckedUntil = now;
     }
 
     private async Task<int> RecalculateAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken cancellationToken)

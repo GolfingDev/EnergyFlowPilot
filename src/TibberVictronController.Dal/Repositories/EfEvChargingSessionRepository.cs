@@ -87,6 +87,16 @@ public sealed class EfEvChargingSessionRepository(ControllerDbContext dbContext)
         return entities.Select(Map).ToArray();
     }
 
+    public async Task<IReadOnlyList<EvChargingSession>> GetOverlappingAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var entities = await dbContext.EvChargingSessions.AsNoTracking()
+            .Where(session => session.StartedAtUtc < toUtc && (session.StoppedAtUtc == null || session.StoppedAtUtc > fromUtc))
+            .OrderBy(session => session.StartedAtUtc)
+            .ToListAsync(cancellationToken);
+        return entities.Select(Map).ToArray();
+    }
+
     public async Task MarkBaseChoiceAskedAsync(int transactionId, DateTimeOffset askedAtUtc, CancellationToken cancellationToken = default)
     {
         var entity = await dbContext.EvChargingSessions.FirstOrDefaultAsync(session => session.TransactionId == transactionId, cancellationToken);

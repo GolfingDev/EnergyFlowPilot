@@ -130,3 +130,42 @@ public sealed class EfEnergyQuarterHourRepository(ControllerDbContext dbContext)
         ComputedAtUtc = entity.ComputedAtUtc
     };
 }
+
+public sealed class EfHeatPumpEnergyHourRepository(ControllerDbContext dbContext) : IHeatPumpEnergyHourRepository
+{
+    public async Task<IReadOnlyList<HeatPumpEnergyHour>> GetAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken cancellationToken = default)
+    {
+        var entities = await dbContext.HeatPumpEnergyHours.AsNoTracking()
+            .Where(entity => entity.HourStartUtc >= fromUtc && entity.HourStartUtc < toUtc)
+            .OrderBy(entity => entity.HourStartUtc)
+            .ToListAsync(cancellationToken);
+        return entities.Select(entity => new HeatPumpEnergyHour(entity.HourStartUtc, entity.ElectricalKwh, entity.ComputedAtUtc)).ToArray();
+    }
+
+    public async Task<DateTimeOffset?> GetLatestHourAsync(CancellationToken cancellationToken = default) =>
+        await dbContext.HeatPumpEnergyHours.AsNoTracking().OrderByDescending(entity => entity.HourStartUtc)
+            .Select(entity => (DateTimeOffset?)entity.HourStartUtc).FirstOrDefaultAsync(cancellationToken);
+
+    public async Task SaveAsync(IReadOnlyCollection<HeatPumpEnergyHour> hours, CancellationToken cancellationToken = default)
+    {
+        if (hours.Count == 0) return;
+        var from = hours.Min(hour => hour.HourStartUtc);
+        var to = hours.Max(hour => hour.HourStartUtc);
+        var existing = await dbContext.HeatPumpEnergyHours.Where(entity => entity.HourStartUtc >= from && entity.HourStartUtc <= to)
+            .ToDictionaryAsync(entity => entity.HourStartUtc, cancellationToken);
+        foreach (var hour in hours)
+        {
+            if (!existing.TryGetValue(hour.HourStartUtc, out var entity))
+            {
+                entity = new HeatPumpEnergyHourEntity { HourStartUtc = hour.HourStartUtc };
+                dbContext.HeatPumpEnergyHours.Add(entity);
+                existing[hour.HourStartUtc] = entity;
+            }
+
+            entity.ElectricalKwh = hour.ElectricalKwh;
+            entity.ComputedAtUtc = hour.ComputedAtUtc;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+}
