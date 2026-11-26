@@ -189,6 +189,41 @@ public sealed class RscpProtocolTests
     }
 
     [Fact]
+    public async Task ARejectedPowerCommandKeepsTheConnectionAndIsNotRepeatedOnANewLogin()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var server = Task.Run(async () => {
+            // Exactly one connection: a reconnect would wait here for a second accept and time out.
+            using var peer = await listener.AcceptTcpClientAsync(timeout.Token);
+            var device = new FakeDevice(peer.GetStream());
+            await device.ExpectLoginAsync(timeout.Token);
+            Assert.Equal(0x01000030u, await device.ReceiveAsync(timeout.Token));
+            // RSCP error 8 ALREADY_IN_USE on the SET_POWER response, as seen on the S10 since 2026-11-11.
+            await device.ReplyAsync(new(0x01800030, 255, BitConverter.GetBytes(8u)), timeout.Token);
+            await device.ServeIdleCommandAsync(timeout.Token);
+        }, timeout.Token);
+        var clock = new Clock();
+        var settings = new FakeControllerSettingStore(ControllerSettingDefaults.CreateDefaultSettings(clock.UtcNow));
+        foreach (var (key, value) in new[] {
+            (ControllerSettingDefaults.E3dcRscpHostKey, "127.0.0.1"), (ControllerSettingDefaults.E3dcRscpPortKey, port.ToString()),
+            (ControllerSettingDefaults.E3dcRscpUserKey, "test-user"), (ControllerSettingDefaults.E3dcRscpPasswordKey, "test-password"),
+            (ControllerSettingDefaults.E3dcRscpKeyKey, "test-only-key") })
+            await settings.SaveSettingAsync(new(key, value, ControllerSettingSensitivity.Sensitive, clock.UtcNow));
+        using var session = new E3dcRscpSession();
+        var control = new E3dcRscpPowerControl(settings, clock, session);
+
+        var rejection = await Assert.ThrowsAsync<InvalidDataException>(() => control.ApplyAsync(new(E3dcPowerMode.Idle, 0), timeout.Token));
+        Assert.Contains("8 ALREADY_IN_USE", rejection.Message);
+        Assert.Equal(0x01000030u, RscpDeviceError.Of(rejection)!.RequestTag);
+        Assert.Equal(0, (await control.ApplyAsync(new(E3dcPowerMode.Idle, 0), timeout.Token)).EchoPowerWatts);
+        await server;
+        Assert.Equal(1, session.Logins);
+    }
+
+    [Fact]
     public async Task RejectedLoginNamesDeviceErrorInsteadOfGenericFailure()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));

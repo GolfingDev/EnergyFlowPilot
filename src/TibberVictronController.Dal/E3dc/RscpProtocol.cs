@@ -6,6 +6,21 @@ using Org.BouncyCastle.Crypto.Parameters;
 
 namespace TibberVictronController.Dal.E3dc;
 
+/// <summary>
+/// The device answered a request with an RSCP error value (for example 8 ALREADY_IN_USE). The reply frame was read
+/// completely, so the CBC chain of the connection is intact and the connection stays usable. It travels as the inner
+/// exception of the usual <see cref="InvalidDataException"/> (which is sealed), so callers that do not look for it
+/// handle the failure exactly as before.
+/// </summary>
+public sealed class RscpDeviceError(uint requestTag, string error) : Exception($"RSCP-Fehler {error} fuer {RscpProtocol.TagName(requestTag)}")
+{
+    public uint RequestTag { get; } = requestTag;
+    public string Error { get; } = error;
+
+    /// <summary>The device rejection carried by <paramref name="exception"/>, or null for any other failure.</summary>
+    public static RscpDeviceError? Of(Exception exception) => exception.InnerException as RscpDeviceError;
+}
+
 internal sealed record RscpValue(uint Tag, byte Type, byte[] Data)
 {
     internal static RscpValue Request(uint tag) => new(tag, 0, []);
@@ -110,7 +125,8 @@ internal sealed class RscpProtocol
             // Authentication failures arrive as an error value on the AUTH response tag.
             var hint = responseTag == 0x00800001 ? " Anmeldung abgelehnt: RSCP-Benutzer und -Passwort (Portal-Zugang) pruefen." : "";
             throw new InvalidDataException(
-                $"Die E3/DC-Anlage hat die RSCP-Abfrage {TagName(request.Tag)} abgelehnt (Fehler {response.DescribeError()}).{hint}");
+                $"Die E3/DC-Anlage hat die RSCP-Abfrage {TagName(request.Tag)} abgelehnt (Fehler {response.DescribeError()}).{hint}",
+                new RscpDeviceError(request.Tag, response.DescribeError()));
         }
         return response;
     }
