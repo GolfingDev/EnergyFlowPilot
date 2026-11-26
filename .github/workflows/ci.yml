@@ -25,7 +25,11 @@ jobs:
           dotnet-version: '10.0.x'
       # Live tests against the real Tibber API stay skipped: RUN_LIVE_TESTS is not set here.
       - name: Backend tests
-        run: dotnet test TibberVictronController.slnx --configuration Release
+        run: dotnet test TibberVictronController.slnx --configuration Release --logger trx --results-directory test-results
+      # Failed tests as annotations on the run page: readable without opening or downloading the job log.
+      - name: Report failed tests
+        if: failure()
+        run: python3 scripts/ci/report-failed-tests.py test-results
 
   frontend:
     runs-on: ubuntu-latest
