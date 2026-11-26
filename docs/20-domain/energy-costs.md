@@ -156,8 +156,11 @@ with the controller's client credentials) and wrote it into the database on the 
 - **Car charging before the wallbox measurement (BMW CarData, operator request 2026-11-26):** admins start it once in the
   key editor ("BMW-Ladehistorie": "Prüfen" shows what would be written, "Übernehmen" writes).
   `POST /api/energy-costs/ev-history-import?write=false|true[&from=&to=]` (default 1 January of this year until today)
-  reads `GET /customers/vehicles/{vin}/chargingHistory` through the controller's own BMW sign-in (a separate client
-  would renew the BMW tokens and end that sign-in), at most 8 pages, counted against the daily query limit. A session
+  reads `GET /customers/vehicles/{vin}/chargingHistory` in windows of 30 days up to now, newest first (one request over
+  the whole year was rejected with HTTP 400 on 2026-11-26; an older window that fails ends the import with what the newer
+  ones returned), through the controller's own BMW sign-in (a separate client
+  would renew the BMW tokens and end that sign-in), at most 24 requests, counted against the daily query limit. BMW's
+  error code is shown with a rejection. A session
   counts as home when its map-matched position is within 300 m of the site coordinates (`site.address` with
   `pvForecast.latitude/longitude`); sessions without a position count as unknown and are skipped. Its grid energy
   (`energyConsumedFromPowerGridKwh`, AC side) is spread over the quarter hours along its charging blocks

@@ -127,11 +127,36 @@ public sealed class CarDataApiClient(HttpClient httpClient)
         if (response.StatusCode == HttpStatusCode.TooManyRequests)
             throw new CarDataQuotaExceededException("BMW meldet: Tageskontingent für Abfragen aufgebraucht (HTTP 429).");
         if (!response.IsSuccessStatusCode)
+        {
+            var reason = BmwReason(await response.Content.ReadAsStringAsync(cancellationToken));
             throw new InvalidOperationException(response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
-                ? $"BMW verweigert die Abfrage (HTTP {(int)response.StatusCode}). Ist der Client für die CarData API abonniert und das Auto als Hauptnutzer zugeordnet?"
-                : $"BMW-Abfrage fehlgeschlagen (HTTP {(int)response.StatusCode}).");
+                ? $"BMW verweigert die Abfrage (HTTP {(int)response.StatusCode}{reason}). Ist der Client für die CarData API abonniert und das Auto als Hauptnutzer zugeordnet?"
+                : $"BMW-Abfrage fehlgeschlagen (HTTP {(int)response.StatusCode}{reason}).");
+        }
         var text = await response.Content.ReadAsStringAsync(cancellationToken);
         return JsonDocument.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text);
+    }
+
+    /// <summary>
+    /// BMW's own error code and text (e.g. "CU-100 …"), so a rejection can be told apart; empty when the body has none.
+    /// The body never contains tokens; it is shortened anyway.
+    /// </summary>
+    public static string BmwReason(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body)) return string.Empty;
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            var parts = new[] { "exveErrorId", "exveErrorMsg", "error", "message", "errorDescription", "error_description" }
+                .Select(name => Text(root, name)).Where(text => !string.IsNullOrWhiteSpace(text)).Distinct().ToArray();
+            var text = string.Join(" ", parts);
+            return text.Length == 0 ? string.Empty : $": {(text.Length > 200 ? text[..200] : text)}";
+        }
+        catch (JsonException)
+        {
+            return string.Empty;
+        }
     }
 
     // Lists arrive either bare or wrapped in an object.

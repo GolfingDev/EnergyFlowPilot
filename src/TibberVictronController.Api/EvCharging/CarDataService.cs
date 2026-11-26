@@ -342,38 +342,58 @@ public sealed class CarDataService(
     public async Task<IReadOnlyList<VehicleChargingSession>> GetSessionsAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc,
         CancellationToken cancellationToken = default)
     {
-        const int MaximumPages = 8;
+        // BMW rejected one request over the whole year with HTTP 400 (2026-11-26) and a time in the future is not
+        // sensible either: windows of 30 days up to now, newest first, as the community integrations do.
+        const int MaximumCalls = 24;
+        var window = TimeSpan.FromDays(30);
         await pollGate.WaitAsync(cancellationToken);
         try
         {
-            var today = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
+            var now = clock.UtcNow;
+            var today = DateOnly.FromDateTime(now.UtcDateTime);
             if (today != pollDay) (pollDay, pollsToday) = (today, 0);
             if (Volatile.Read(ref accessToken) is not { } token1)
                 throw new InvalidOperationException("BMW liefert kein Zugriffstoken für Abfragen; bitte auf der Seite Auto neu anmelden.");
             await using var scope = scopes.CreateAsyncScope();
             var api = scope.ServiceProvider.GetRequiredService<CarDataApiClient>();
             var sessions = new List<VehicleChargingSession>();
-            string? next = null;
             var vin = pollVin ?? store.Car.Vin;
-            for (var page = 0; page < MaximumPages; page++)
+            var calls = 0;
+            async Task<T> CallAsync<T>(Func<Task<T>> call)
             {
-                if (pollsToday + (vin is null ? 2 : 1) > DailyPollLimit)
+                if (calls >= MaximumCalls || pollsToday >= DailyPollLimit)
                     throw new InvalidOperationException($"Tageslimit von {DailyPollLimit} BMW-Abfragen erreicht; bitte morgen erneut versuchen.");
-                if (vin is null)
-                {
-                    pollsToday++;
-                    vin = await api.GetPrimaryVinAsync(token1, cancellationToken)
-                        ?? throw new InvalidOperationException("BMW nennt kein Fahrzeug, für das dieses Konto Hauptnutzer ist.");
-                }
-
+                calls++;
                 pollsToday++;
-                var (found, nextToken) = await api.GetChargingHistoryAsync(token1, vin, fromUtc, toUtc, next, cancellationToken);
-                sessions.AddRange(found);
-                if (nextToken is null || nextToken == next) break;
-                next = nextToken;
+                return await call();
             }
 
-            logger.LogInformation("BMW CarData: Ladehistorie abgefragt, {Count} Ladevorgänge.", sessions.Count);
+            vin ??= await CallAsync(() => api.GetPrimaryVinAsync(token1, cancellationToken))
+                ?? throw new InvalidOperationException("BMW nennt kein Fahrzeug, für das dieses Konto Hauptnutzer ist.");
+            var end = toUtc < now ? toUtc : now;
+            for (var windowEnd = end; windowEnd > fromUtc; windowEnd -= window)
+            {
+                var windowStart = windowEnd - window > fromUtc ? windowEnd - window : fromUtc;
+                string? next = null;
+                try
+                {
+                    do
+                    {
+                        var page = next;
+                        var (found, nextToken) = await CallAsync(() => api.GetChargingHistoryAsync(token1, vin, windowStart, windowEnd, page, cancellationToken));
+                        sessions.AddRange(found);
+                        next = nextToken == page ? null : nextToken;
+                    } while (next is not null);
+                }
+                catch (InvalidOperationException exception) when (sessions.Count > 0 || windowEnd < end)
+                {
+                    // Older windows may be beyond what BMW keeps: keep what the newer ones returned.
+                    logger.LogWarning("BMW CarData: Ladehistorie vor {WindowEnd:yyyy-MM-dd} nicht abrufbar: {Reason}", windowEnd, exception.Message);
+                    break;
+                }
+            }
+
+            logger.LogInformation("BMW CarData: Ladehistorie abgefragt, {Count} Ladevorgänge mit {Calls} Abfragen.", sessions.Count, calls);
             return sessions;
         }
         catch (CarDataQuotaExceededException exception)

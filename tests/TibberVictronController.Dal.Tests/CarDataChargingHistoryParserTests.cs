@@ -44,4 +44,12 @@ public sealed class CarDataChargingHistoryParserTests
         Assert.Null(sessions[1].Latitude);
         Assert.Equal(new DateTimeOffset(2026, 6, 2, 8, 0, 0, TimeSpan.Zero), sessions[1].StartUtc);
     }
+
+    [Fact]
+    public void RejectionsCarryBmwsOwnErrorCode()
+    {
+        Assert.Equal(": CU-100 Invalid request parameter", CarDataApiClient.BmwReason("""{"exveErrorId":"CU-100","exveErrorMsg":"Invalid request parameter"}"""));
+        Assert.Equal(string.Empty, CarDataApiClient.BmwReason("<html>Bad Request</html>"));
+        Assert.Equal(string.Empty, CarDataApiClient.BmwReason(null));
+    }
 }
