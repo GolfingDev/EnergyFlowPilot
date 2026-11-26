@@ -20,6 +20,8 @@ public static class EnergyCostEndpoints
         // Admins only: the configuration and the known cards contain the RFID card ids.
         endpoints.MapGet("/api/energy-costs/split-config", GetSplitConfigAsync).WithName("GetEnergyCostSplitConfig").WithTags("EnergyCosts").RequireAdmin();
         endpoints.MapPut("/api/energy-costs/split-config", SaveSplitConfigAsync).WithName("SaveEnergyCostSplitConfig").WithTags("EnergyCosts").RequireAdmin();
+        // One-time import of the car's home charging from BMW CarData (admins; write=false only reports what it would do).
+        endpoints.MapPost("/api/energy-costs/ev-history-import", ImportEvHistoryAsync).WithName("ImportEvChargingHistory").WithTags("EnergyCosts").RequireAdmin();
         return endpoints;
     }
 
@@ -110,6 +112,33 @@ public static class EnergyCostEndpoints
             return TypedResults.Ok(saved.Select(EnergyCostDtoMapper.Map).ToArray());
         }
         catch (ArgumentException exception)
+        {
+            return TypedResults.BadRequest(new { message = exception.Message });
+        }
+    }
+
+
+    private static async Task<IResult> ImportEvHistoryAsync(bool? write, string? from, string? to, EnergyCostReportService reports,
+        EvChargingHistoryImportService import, CancellationToken cancellationToken)
+    {
+        var zone = await reports.ZoneAsync(cancellationToken);
+        static DateOnly? Parse(string? value) =>
+            DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
+        // Default: the whole current year until today, which covers the time before the wallbox was measured.
+        var today = await reports.TodayAsync(cancellationToken);
+        var fromDay = Parse(from) ?? new DateOnly(today.Year, 1, 1);
+        var toDay = Parse(to) ?? today.AddDays(1);
+        if (toDay <= fromDay || toDay.DayNumber - fromDay.DayNumber > 400)
+            return TypedResults.BadRequest(new { message = "Ungültiger Zeitraum (höchstens 400 Tage, JJJJ-MM-TT)." });
+        try
+        {
+            var result = await import.ImportAsync(EnergyPeriods.StartOfDayUtc(fromDay, zone), EnergyPeriods.StartOfDayUtc(toDay, zone), write == true,
+                cancellationToken);
+            return TypedResults.Ok(new EvChargingHistoryImportDto(result.Written, result.Sessions, result.HomeSessions, result.OtherSessions,
+                result.SessionsWithoutPlace, Math.Round(result.HomeKwh, 2), Math.Round(result.ImportedKwh, 2), Math.Round(result.SkippedMeasuredKwh, 2),
+                Math.Round(result.SkippedWithoutHouseKwh, 2), result.QuarterHours, result.FirstSessionUtc, result.LastSessionUtc));
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException or System.Text.Json.JsonException)
         {
             return TypedResults.BadRequest(new { message = exception.Message });
         }

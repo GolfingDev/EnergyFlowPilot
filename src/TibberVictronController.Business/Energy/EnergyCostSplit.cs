@@ -254,8 +254,10 @@ public static class EnergyCostSplitCalculator
                 var configured = group.Key.Length == 0 ? null
                     : input.Config.Vehicles.FirstOrDefault(vehicle => string.Equals(vehicle.IdTag, group.Key, StringComparison.Ordinal));
                 var label = configured is { Name.Length: > 0 } ? configured.Name
-                    : group.Key.Length == 0 ? "Ohne Ladevorgang" : $"Karte …{(group.Key.Length > 4 ? group.Key[^4..] : group.Key)}";
-                return new CostSplitVehicleShare(group.Key, label, configured?.Party, group.Sum(use => use.Kwh), group.Sum(use => use.Cost));
+                    : group.Key.Length == 0 ? "Auto ohne Ladekarte" : $"Karte …{(group.Key.Length > 4 ? group.Key[^4..] : group.Key)}";
+                // Charging without a card (no wallbox session, e.g. from the car's own history) goes to the configured party.
+                var party = group.Key.Length == 0 ? input.Config.ChargingWithoutCardParty : configured?.Party;
+                return new CostSplitVehicleShare(group.Key, label, party, group.Sum(use => use.Kwh), group.Sum(use => use.Cost));
             })
             .OrderBy(vehicle => vehicle.Party is null).ThenBy(vehicle => vehicle.Label, StringComparer.CurrentCulture)
             .ToArray();

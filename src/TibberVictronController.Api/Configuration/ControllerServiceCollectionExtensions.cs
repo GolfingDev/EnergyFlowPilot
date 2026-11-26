@@ -154,6 +154,10 @@ public static class ControllerServiceCollectionExtensions
             provider.GetRequiredService<IEnergyQuarterHourRepository>(), provider.GetRequiredService<IHeatPumpEnergyHourRepository>(),
             provider.GetRequiredService<IEvChargingSessionRepository>(), provider.GetRequiredService<IControllerSettingStore>(),
             provider.GetRequiredService<IUtcClock>(), provider.GetRequiredService<EnergyCostReportService>())));
+        services.AddSingleton<IVehicleChargingHistorySource>(provider => provider.GetRequiredService<CarDataService>());
+        services.AddScoped(provider => new EvChargingHistoryImportService(new EvChargingHistoryImportDependencies(
+            provider.GetRequiredService<IVehicleChargingHistorySource>(), provider.GetRequiredService<IEnergyQuarterHourRepository>(),
+            provider.GetRequiredService<IControllerSettingStore>(), provider.GetRequiredService<IUtcClock>())));
         services.AddSingleton<PvForecastLearning>();
         services.AddHttpClient<IRoutePlanner, OsmRoutePlanner>(client => client.Timeout = TimeSpan.FromSeconds(20));
         services.AddHttpClient<IPlaceSearch, PhotonPlaceSearch>(client => client.Timeout = TimeSpan.FromSeconds(8));

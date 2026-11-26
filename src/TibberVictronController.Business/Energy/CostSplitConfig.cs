@@ -20,6 +20,12 @@ public sealed record CostSplitConfig(
     IReadOnlyList<CostSplitParty> Parties,
     IReadOnlyList<CostSplitVehicle> Vehicles)
 {
+    /// <summary>
+    /// Party that pays car charging without a known RFID card (e.g. imported from the car's own history, which has no
+    /// card); null: split by the key like the household rest.
+    /// </summary>
+    public string? ChargingWithoutCardParty { get; init; }
+
     /// <summary>Operator decision 2026-11-26: 29 ct/kWh where no dynamic price is known.</summary>
     public const decimal DefaultFallbackPricePerKwh = 0.29m;
 
@@ -45,7 +51,7 @@ public static class CostSplitConfigs
             return stored is null ? CostSplitConfig.Default : new CostSplitConfig(
                 stored.FallbackPricePerKwh ?? CostSplitConfig.DefaultFallbackPricePerKwh,
                 stored.StorageCapacityKwh ?? CostSplitConfig.DefaultStorageCapacityKwh,
-                stored.Parties ?? [], stored.Vehicles ?? []);
+                stored.Parties ?? [], stored.Vehicles ?? []) { ChargingWithoutCardParty = stored.ChargingWithoutCardParty };
         }
         catch (JsonException)
         {
@@ -54,7 +60,7 @@ public static class CostSplitConfigs
     }
 
     public static string Serialize(CostSplitConfig config) => JsonSerializer.Serialize(new StoredConfig(config.FallbackPricePerKwh,
-        config.StorageCapacityKwh, config.Parties.ToArray(), config.Vehicles.ToArray()), Json);
+        config.StorageCapacityKwh, config.Parties.ToArray(), config.Vehicles.ToArray(), config.ChargingWithoutCardParty), Json);
 
     public static CostSplitConfig Validate(CostSplitConfig config)
     {
@@ -95,8 +101,13 @@ public static class CostSplitConfigs
         {
             Party = parties.First(party => string.Equals(party.Name, vehicle.Party, StringComparison.OrdinalIgnoreCase)).Name
         }).ToArray();
-        return new CostSplitConfig(config.FallbackPricePerKwh, config.StorageCapacityKwh, parties, vehicles);
+        string? withoutCard = null;
+        if (!string.IsNullOrWhiteSpace(config.ChargingWithoutCardParty))
+            withoutCard = parties.FirstOrDefault(party => string.Equals(party.Name, config.ChargingWithoutCardParty.Trim(), StringComparison.OrdinalIgnoreCase))?.Name
+                ?? throw new ArgumentException("Die Partie für Ladungen ohne Ladekarte gibt es nicht.");
+        return new CostSplitConfig(config.FallbackPricePerKwh, config.StorageCapacityKwh, parties, vehicles) { ChargingWithoutCardParty = withoutCard };
     }
 
-    private sealed record StoredConfig(decimal? FallbackPricePerKwh, double? StorageCapacityKwh, CostSplitParty[]? Parties, CostSplitVehicle[]? Vehicles);
+    private sealed record StoredConfig(decimal? FallbackPricePerKwh, double? StorageCapacityKwh, CostSplitParty[]? Parties, CostSplitVehicle[]? Vehicles,
+        string? ChargingWithoutCardParty);
 }

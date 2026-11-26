@@ -4,6 +4,7 @@ using MQTTnet;
 using MQTTnet.Adapter;
 using MQTTnet.Formatter;
 using TibberVictronController.Business.Abstractions;
+using TibberVictronController.Business.Energy;
 using TibberVictronController.Business.Models;
 using TibberVictronController.Dal.BmwCarData;
 
@@ -19,7 +20,7 @@ public sealed class CarDataService(
     IServiceScopeFactory scopes,
     CarStatusStore store,
     IUtcClock clock,
-    ILogger<CarDataService> logger) : BackgroundService
+    ILogger<CarDataService> logger) : BackgroundService, IVehicleChargingHistorySource
 {
     // BMW allows about 50 REST calls per day; a container lookup or creation costs one or two of them as well.
     private const int DailyPollLimit = 40;
@@ -332,6 +333,58 @@ public sealed class CarDataService(
         var lastData = store.Car.LastMessageAtUtc;
         var silent = lastData is null || now - lastData > PollWhenSilentFor;
         return silent && (lastPollAtUtc is null || now - lastPollAtUtc >= PollWhenSilentFor) ? "Datenstrom still" : null;
+    }
+
+    /// <summary>
+    /// The car's charging history for the one-time import into the cost split. Uses the controller's own sign-in (a
+    /// second client would renew the BMW tokens and end this sign-in) and counts every page against the daily limit.
+    /// </summary>
+    public async Task<IReadOnlyList<VehicleChargingSession>> GetSessionsAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc,
+        CancellationToken cancellationToken = default)
+    {
+        const int MaximumPages = 8;
+        await pollGate.WaitAsync(cancellationToken);
+        try
+        {
+            var today = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
+            if (today != pollDay) (pollDay, pollsToday) = (today, 0);
+            if (Volatile.Read(ref accessToken) is not { } token1)
+                throw new InvalidOperationException("BMW liefert kein Zugriffstoken für Abfragen; bitte auf der Seite Auto neu anmelden.");
+            await using var scope = scopes.CreateAsyncScope();
+            var api = scope.ServiceProvider.GetRequiredService<CarDataApiClient>();
+            var sessions = new List<VehicleChargingSession>();
+            string? next = null;
+            var vin = pollVin ?? store.Car.Vin;
+            for (var page = 0; page < MaximumPages; page++)
+            {
+                if (pollsToday + (vin is null ? 2 : 1) > DailyPollLimit)
+                    throw new InvalidOperationException($"Tageslimit von {DailyPollLimit} BMW-Abfragen erreicht; bitte morgen erneut versuchen.");
+                if (vin is null)
+                {
+                    pollsToday++;
+                    vin = await api.GetPrimaryVinAsync(token1, cancellationToken)
+                        ?? throw new InvalidOperationException("BMW nennt kein Fahrzeug, für das dieses Konto Hauptnutzer ist.");
+                }
+
+                pollsToday++;
+                var (found, nextToken) = await api.GetChargingHistoryAsync(token1, vin, fromUtc, toUtc, next, cancellationToken);
+                sessions.AddRange(found);
+                if (nextToken is null || nextToken == next) break;
+                next = nextToken;
+            }
+
+            logger.LogInformation("BMW CarData: Ladehistorie abgefragt, {Count} Ladevorgänge.", sessions.Count);
+            return sessions;
+        }
+        catch (CarDataQuotaExceededException exception)
+        {
+            pollsToday = DailyPollLimit;
+            throw new InvalidOperationException(exception.Message, exception);
+        }
+        finally
+        {
+            pollGate.Release();
+        }
     }
 
     private async Task PollAsync(string trigger, bool manual, CancellationToken token)

@@ -115,6 +115,7 @@ export interface CostSplitConfigDto {
   storageCapacityKwh: number;
   parties: CostSplitPartyDto[];
   vehicles: CostSplitVehicleDto[];
+  chargingWithoutCardParty: string | null;
 }
 export interface KnownChargingCardDto { idTag: string; sessions: number; lastStartedAtUtc: string }
 export interface CostSplitConfigResponseDto { config: CostSplitConfigDto; knownCards: KnownChargingCardDto[] }
@@ -154,4 +155,18 @@ export interface CostSplitReportDto {
   totals: CostSplitTotalsDto;
   buckets: CostSplitBucketDto[];
   notes: string[];
+}
+export interface EvChargingHistoryImportDto {
+  written: boolean;
+  sessions: number;
+  homeSessions: number;
+  otherSessions: number;
+  sessionsWithoutPlace: number;
+  homeKwh: number;
+  importedKwh: number;
+  skippedMeasuredKwh: number;
+  skippedWithoutHouseKwh: number;
+  quarterHours: number;
+  firstSessionUtc: string | null;
+  lastSessionUtc: string | null;
 }

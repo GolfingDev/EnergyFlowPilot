@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Globalization;
+using TibberVictronController.Business.Energy;
 
 namespace TibberVictronController.Dal.BmwCarData;
 
@@ -57,6 +59,61 @@ public sealed class CarDataApiClient(HttpClient httpClient)
         if (data.ValueKind != JsonValueKind.Object)
             throw new InvalidOperationException("BMW liefert keine Fahrzeugwerte (Feld 'telematicData' fehlt).");
         return JsonSerializer.Serialize(new { vin, data });
+    }
+
+    /// <summary>
+    /// One page of the car's charging sessions (GET chargingHistory, from and to as ISO 8601). Field names follow the
+    /// BMW customer API specification; times may come as epoch seconds, epoch milliseconds or ISO text.
+    /// </summary>
+    public async Task<(IReadOnlyList<VehicleChargingSession> Sessions, string? NextToken)> GetChargingHistoryAsync(string accessToken, string vin,
+        DateTimeOffset fromUtc, DateTimeOffset toUtc, string? nextToken, CancellationToken cancellationToken)
+    {
+        var path = $"/customers/vehicles/{Uri.EscapeDataString(vin)}/chargingHistory?from={Uri.EscapeDataString(fromUtc.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture))}" +
+            $"&to={Uri.EscapeDataString(toUtc.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture))}" +
+            (nextToken is null ? string.Empty : $"&nextToken={Uri.EscapeDataString(nextToken)}");
+        using var document = await SendAsync(HttpMethod.Get, path, accessToken, null, cancellationToken);
+        return ParseChargingHistory(document.RootElement);
+    }
+
+    public static (IReadOnlyList<VehicleChargingSession> Sessions, string? NextToken) ParseChargingHistory(JsonElement root)
+    {
+        var sessions = new List<VehicleChargingSession>();
+        foreach (var item in Items(root, "data"))
+        {
+            if (Time(item, "startTime") is not { } start || Number(item, "energyConsumedFromPowerGridKwh") is not { } energy) continue;
+            var end = Time(item, "endTime") ?? start.AddSeconds(Number(item, "totalChargingDurationSec") ?? 0);
+            var location = item.TryGetProperty("chargingLocation", out var place) && place.ValueKind == JsonValueKind.Object ? place : default;
+            var isPublic = item.TryGetProperty("publicChargingPoint", out var point) && point.ValueKind == JsonValueKind.Object
+                && point.TryGetProperty("potentialChargingPointMatches", out var matches) && matches.ValueKind == JsonValueKind.Array
+                && matches.GetArrayLength() > 0;
+            var blocks = item.TryGetProperty("chargingBlocks", out var list) && list.ValueKind == JsonValueKind.Array
+                ? list.EnumerateArray()
+                    .Where(block => block.ValueKind == JsonValueKind.Object)
+                    .Select(block => (Start: Time(block, "startTime"), End: Time(block, "endTime"), Power: Number(block, "averagePowerGridKw")))
+                    .Where(block => block.Start is not null && block.End is not null && block.Power is not null)
+                    .Select(block => new VehicleChargingBlock(block.Start!.Value, block.End!.Value, block.Power!.Value))
+                    .ToArray()
+                : [];
+            sessions.Add(new VehicleChargingSession(start, end, energy, Number(location, "mapMatchedLatitude"), Number(location, "mapMatchedLongitude"),
+                Text(location, "formattedAddress"), isPublic, blocks));
+        }
+
+        var next = Text(root, "next_token") ?? Text(root, "nextToken");
+        return (sessions, string.IsNullOrWhiteSpace(next) ? null : next);
+    }
+
+    private static double? Number(JsonElement element, string name) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number
+            ? value.GetDouble() : null;
+
+    private static DateTimeOffset? Time(JsonElement element, string name)
+    {
+        if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out var value)) return null;
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var epoch))
+            // Seconds and milliseconds are both seen in BMW payloads; values beyond the year 2286 in seconds are milliseconds.
+            return epoch > 10_000_000_000 ? DateTimeOffset.FromUnixTimeMilliseconds(epoch) : DateTimeOffset.FromUnixTimeSeconds(epoch);
+        return value.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(value.GetString(), CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal, out var parsed) ? parsed.ToUniversalTime() : null;
     }
 
     private async Task<JsonDocument> SendAsync(HttpMethod method, string path, string accessToken, object? body, CancellationToken cancellationToken)

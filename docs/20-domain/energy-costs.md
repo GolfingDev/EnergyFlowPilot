@@ -153,6 +153,19 @@ with the controller's client credentials) and wrote it into the database on the 
 - **HeatPumpEnergyHours before 2026-10-20 16:00 UTC:** the year counter at the first reading of the first measured hour
   (5,723 kWh) is exactly the consumption since 1 January; it was spread over the 7,023 hours in proportion to the
   imported house consumption. Year total exact (6,691 kWh on 2026-11-26), monthly values before 20 October estimated.
+- **Car charging before the wallbox measurement (BMW CarData, operator request 2026-11-26):** admins start it once in the
+  key editor ("BMW-Ladehistorie": "Prüfen" shows what would be written, "Übernehmen" writes).
+  `POST /api/energy-costs/ev-history-import?write=false|true[&from=&to=]` (default 1 January of this year until today)
+  reads `GET /customers/vehicles/{vin}/chargingHistory` through the controller's own BMW sign-in (a separate client
+  would renew the BMW tokens and end that sign-in), at most 8 pages, counted against the daily query limit. A session
+  counts as home when its map-matched position is within 300 m of the site coordinates (`site.address` with
+  `pvForecast.latitude/longitude`); sessions without a position count as unknown and are skipped. Its grid energy
+  (`energyConsumedFromPowerGridKwh`, AC side) is spread over the quarter hours along its charging blocks
+  (`averagePowerGridKw`), otherwise evenly between start and end, and written only into quarter hours with a house
+  balance and without a wallbox measurement (`EvCoveredSeconds = 0`); measured values are never replaced. Field names
+  follow a community copy of BMW's customer API specification (BMW's own page could not be read); the parser accepts
+  epoch seconds, epoch milliseconds and ISO times. These sessions have no RFID card: the key setting "Ladungen ohne
+  Ladekarte zahlt" (`chargingWithoutCardParty`) assigns them to a party, otherwise they are split by the key.
 - **No price before 2026-05-05:** the cost report shows partial cost there; the cost split uses the fallback price.
 - **Undo:** delete `EnergyQuarterHours` rows with `GridSource = 'HagerImport'`, reset the balance group of the rows
   before 2026-10-25 15:00 UTC (coverage 0, values NULL) and delete `HeatPumpEnergyHours` before 2026-10-20 16:00 UTC.
