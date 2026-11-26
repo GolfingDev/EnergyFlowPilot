@@ -131,6 +131,8 @@ function onSaved(): void {
               <li>Haushaltsstrom = Hausverbrauch − Autos − Wärmepumpe, einschließlich Umwandlungsverlusten.</li>
               <li>Verbrauch ohne gemessenen Hausverbrauch zählt mit dem Durchschnittspreis seines Monats.</li>
               <li>Die Wärmepumpe misst mit ihrem internen Zähler (Abdeckung {{ percent(totals.heatPumpCoveragePercent) }}), kein geeichter Stromzähler.</li>
+              <li>Vor dem 20.10.2026 gibt es nur den Jahreszähler der Wärmepumpe (5.723 kWh): Er ist im Verhältnis zum Hausverbrauch auf die Stunden ab 1.1. verteilt. Der Jahreswert ist genau, Monatswerte davor sind geschätzt.</li>
+              <li>Hausverbrauch, PV, Netz und E3/DC-Akku vor dem 25.10.2026 stammen aus der E3/DC-Historie; der Victron-Akku ist darin im Hausverbrauch enthalten, das Auto im Haushaltsstrom.</li>
             </ul>
           </v-expansion-panel-text>
         </v-expansion-panel>

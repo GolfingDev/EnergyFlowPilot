@@ -6,7 +6,13 @@ public enum EnergySampleSource
     DecisionLog,
 
     /// <summary>Live samples, every second since 2026-10-25: grid, both batteries, E3/DC PV and the wallbox.</summary>
-    LiveSamples
+    LiveSamples,
+
+    /// <summary>
+    /// One-time import of the E3/DC history (Hager Energy API, quarter hours) for 2026-01-01 until the first live balance;
+    /// see energy-costs.md "Available history".
+    /// </summary>
+    HagerImport
 }
 
 /// <summary>

@@ -133,8 +133,29 @@ shared costs; history before the house balance from the E3/DC via RSCP (next ste
 - **Page:** card "Aufteilung nach Verbrauchern" on `/energy-costs` below the charts: source mix of the house, consumer
   table (consumption, average price, cost, who pays), base fee, total, party table, course per row with CSV, a short
   calculation note; admins open the key editor from the card.
-- **Not yet:** time before 2026-10-25 (no house balance, no wallbox): next step reads the E3/DC history via RSCP (read
-  only, to be tested on the device by the operator). Before 2026-10-20 the heat pump only has a year counter.
+- **History before the live measurement (one-time import, 2026-11-26, operator: "einmaliger Import, danach nicht mehr
+  gebraucht"):** see "E3/DC history import" below. No RSCP history query was built.
+
+## E3/DC history import (2026-11-26)
+
+A one-time script (not part of the application) read the E3/DC history from the Hager Energy API
+(`GET /v1/installations/{id}/energy/monthly/{YYYY-MM}?resolution=quarterHourly&timezone=Europe/Berlin`, values in Wh,
+with the controller's client credentials) and wrote it into the database on the Pi:
+
+- **EnergyQuarterHours, 2026-01-01 00:00 local to 2026-10-25 15:00 UTC (first live balance):** 12,064 new rows with
+  `GridSource = HagerImport` (grid import `gridConsumption`, export `gridFeedIn`), and the balance group of 16,512
+  existing decision-log rows (their grid values and prices stayed). Balance: PV = `production` (internal and external
+  inverter), E3/DC battery = `batteryCharge`/`batteryDischarge`, Victron battery 0 (not known; its charging and
+  discharging is part of the house consumption there), house = grid import − export + PV − battery charge + battery
+  discharge, coverage 900 s. No wallbox values: car charging before 2026-10-25 is part of the household rest.
+- **Check against the live measurement (1 to 26 November):** Hager grid import 1,366 kWh against 1,371 kWh measured,
+  PV 347 against 348 kWh, export 10.8 against 10 kWh, house consumption 1,699 (balance formula) against 1,687 kWh.
+- **HeatPumpEnergyHours before 2026-10-20 16:00 UTC:** the year counter at the first reading of the first measured hour
+  (5,723 kWh) is exactly the consumption since 1 January; it was spread over the 7,023 hours in proportion to the
+  imported house consumption. Year total exact (6,691 kWh on 2026-11-26), monthly values before 20 October estimated.
+- **No price before 2026-05-05:** the cost report shows partial cost there; the cost split uses the fallback price.
+- **Undo:** delete `EnergyQuarterHours` rows with `GridSource = 'HagerImport'`, reset the balance group of the rows
+  before 2026-10-25 15:00 UTC (coverage 0, values NULL) and delete `HeatPumpEnergyHours` before 2026-10-20 16:00 UTC.
 
 ## Available history (2026-11-08)
 
