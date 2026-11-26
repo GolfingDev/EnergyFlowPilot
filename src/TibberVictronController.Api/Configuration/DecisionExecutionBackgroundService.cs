@@ -62,11 +62,18 @@ public sealed class DecisionExecutionBackgroundService : BackgroundService
     private string? lastNotifiedFailure;
     private DateTimeOffset lastNotifiedAtUtc = DateTimeOffset.MinValue;
 
+    // Recorded here and not in ExecuteAsync: the host runs ExecuteAsync on the thread pool, so it may begin later
+    // (or, when stopped at once, never).
+    public override Task StartAsync(CancellationToken cancellationToken)
+    {
+        using (var scope = serviceProvider.CreateScope())
+            startedAtUtc = scope.ServiceProvider.GetRequiredService<IUtcClock>().UtcNow;
+        return base.StartAsync(cancellationToken);
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         runtimeStatus.MarkStarting();
-        using (var scope = serviceProvider.CreateScope())
-            startedAtUtc = scope.ServiceProvider.GetRequiredService<IUtcClock>().UtcNow;
 
         while (!stoppingToken.IsCancellationRequested)
         {
