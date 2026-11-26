@@ -69,10 +69,15 @@ print_matching_services() {
   fi
 }
 
+# True when systemd knows the unit. Deliberately no "list-unit-files | grep -q": under pipefail an early grep exit
+# makes the writer fail with SIGPIPE, and the script reported the existing service as missing (2026-11-26; every
+# deployment failed from then on, because the check runs before the new script version is pulled).
+unit_exists() {
+  [[ "$(systemctl show --property=LoadState --value "$1" 2>/dev/null)" == "loaded" ]]
+}
+
 service_unit_exists() {
-  systemctl list-unit-files --type=service --no-legend 2>/dev/null \
-    | awk '{ print $1 }' \
-    | grep -Fxq "${SERVICE_NAME}"
+  unit_exists "${SERVICE_NAME}"
 }
 
 validate_environment() {
@@ -221,7 +226,7 @@ EOF
   systemctl daemon-reload
   systemctl start "${SERVICE_NAME}"
 
-  if systemctl list-unit-files | grep -q "^nginx.service"; then
+  if unit_exists nginx.service; then
     systemctl reload nginx || systemctl restart nginx
   fi
 }

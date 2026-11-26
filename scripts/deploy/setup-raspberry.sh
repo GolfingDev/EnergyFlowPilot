@@ -158,7 +158,8 @@ create_directories() {
 }
 
 stop_existing_service() {
-  if systemctl list-unit-files | grep -q "^${APP_NAME}-api.service"; then
+  # No "list-unit-files | grep -q": under pipefail an early grep exit can fail the pipe with SIGPIPE.
+  if [[ "$(systemctl show --property=LoadState --value "${APP_NAME}-api.service" 2>/dev/null)" == "loaded" ]]; then
     systemctl stop "${APP_NAME}-api.service" || true
   fi
 }
