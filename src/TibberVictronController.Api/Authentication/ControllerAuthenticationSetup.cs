@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using TibberVictronController.Business.Abstractions;
 
 namespace TibberVictronController.Api.Authentication;
 
@@ -38,8 +39,21 @@ public static class ControllerAuthenticationSetup
                 cookie.Cookie.SecurePolicy = CookieSecurePolicy.Always;
                 // Lax keeps the session off cross-site POSTs (CSRF) while normal navigation still works.
                 cookie.Cookie.SameSite = SameSiteMode.Lax;
-                cookie.ExpireTimeSpan = TimeSpan.FromHours(12);
+                // Lifetime rules and their reason: SessionLifetime. The cookie is made persistent by the sign-in itself
+                // (AuthEndpoints, IsPersistent), otherwise closing the browser would end the session.
+                cookie.ExpireTimeSpan = SessionLifetime.IdleTimeout;
                 cookie.SlidingExpiration = true;
+                cookie.Events.OnSigningIn = context =>
+                {
+                    SessionLifetime.Stamp(context.Properties, context.HttpContext.RequestServices.GetRequiredService<IUtcClock>().UtcNow);
+                    return Task.CompletedTask;
+                };
+                cookie.Events.OnValidatePrincipal = async context =>
+                {
+                    if (!SessionLifetime.IsOver(context.Properties, context.HttpContext.RequestServices.GetRequiredService<IUtcClock>().UtcNow)) return;
+                    context.RejectPrincipal();
+                    await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                };
                 // API and SignalR callers get status codes; the frontend decides when to start the sign-in.
                 cookie.Events.OnRedirectToLogin = context => { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; };
                 cookie.Events.OnRedirectToAccessDenied = context => { context.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };

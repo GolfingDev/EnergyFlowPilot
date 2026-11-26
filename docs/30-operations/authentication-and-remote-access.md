@@ -4,7 +4,7 @@ Stand 24.10.2026. Ziel: Zugriff ohne Tailscale-App und ohne DynDNS (beim Interne
 
 ## Überblick
 
-- **Anmeldung:** Microsoft Entra ID (OpenID Connect, Autorisierungscode mit PKCE) im Backend. Die Sitzung liegt in einem HttpOnly-, Secure- und SameSite=Lax-Cookie (`efp.session`, 12 Stunden gleitend). Der Browser hält keine Tokens.
+- **Anmeldung:** Microsoft Entra ID (OpenID Connect, Autorisierungscode mit PKCE) im Backend. Die Sitzung liegt in einem HttpOnly-, Secure- und SameSite=Lax-Cookie (`efp.session`; seit 26.11.2026 dauerhaft gespeichert, gültig solange die Anwendung mindestens einmal in 30 Tagen genutzt wird, höchstens 90 Tage nach der Anmeldung, danach neue Anmeldung und damit neue Rollen aus Entra. Vorher: Sitzungs-Cookie mit 12 Stunden gleitend, das beim Schließen von Browser oder App verloren ging – Betreiberhinweis „Anmeldung läuft ständig ab“, 8 Anmeldungen am 25.11.2026. Eine in Entra entzogene Rolle wirkt deshalb erst nach spätestens 90 Tagen oder nach Abmelden; sofortiges Sperren aller Sitzungen: Schlüsselbund `data-protection-keys` erneuern, siehe unten). Der Browser hält keine Tokens.
 - **Rollen** (App-Rollen in Entra, Wert exakt so):
   - `Admin`: alles sehen und ändern (Einstellungen, manuelle Ladung, gemeinsame Steuerung, Rücknahme bestätigen).
   - `Viewer` (Anzeige „Betrachter“): alles sehen, nichts ändern.

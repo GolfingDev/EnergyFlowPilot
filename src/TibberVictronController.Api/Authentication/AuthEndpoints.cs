@@ -47,7 +47,8 @@ public static class AuthEndpoints
             // there once; the hop marker prevents a loop if a proxy hides the public host name.
             if (!PublicHost.IsPublicRequest(context.Request, options) && hop is null)
                 return Results.Redirect($"{options.PublicBaseUri!.GetLeftPart(UriPartial.Authority)}/api/auth/login?returnUrl={Uri.EscapeDataString(target)}&hop=1");
-            return Results.Challenge(new AuthenticationProperties { RedirectUri = target }, [OpenIdConnectDefaults.AuthenticationScheme]);
+            // Persistent: without it the browser drops the session cookie when it (or the installed app) is closed.
+            return Results.Challenge(new AuthenticationProperties { RedirectUri = target, IsPersistent = true }, [OpenIdConnectDefaults.AuthenticationScheme]);
         }).AllowAnonymous().WithTags("Auth");
 
         // POST (submitted as a form by the frontend): a GET logout could be triggered by any foreign page.

@@ -81,6 +81,20 @@ public sealed class AuthenticationTests
     public void ReturnUrlStaysLocal(string? input, string expected) => Assert.Equal(expected, PublicHost.SafeReturnUrl(input));
 
     [Fact]
+    public void ASessionEndsNinetyDaysAfterTheSignInHoweverOftenItWasRenewed()
+    {
+        var signedInAt = new DateTimeOffset(2026, 11, 26, 8, 0, 0, TimeSpan.Zero);
+        var properties = new Microsoft.AspNetCore.Authentication.AuthenticationProperties();
+        SessionLifetime.Stamp(properties, signedInAt);
+
+        Assert.False(SessionLifetime.IsOver(properties, signedInAt.AddDays(89)));
+        Assert.True(SessionLifetime.IsOver(properties, signedInAt.AddDays(90).AddMinutes(1)));
+        // Sessions from before the rule carry no stamp and are left to their own, shorter lifetime.
+        Assert.False(SessionLifetime.IsOver(new Microsoft.AspNetCore.Authentication.AuthenticationProperties(), signedInAt.AddYears(1)));
+        Assert.True(SessionLifetime.IdleTimeout < SessionLifetime.MaximumAge);
+    }
+
+    [Fact]
     public void PublicRequestIsRecognisedDirectlyAndBehindTailscaleFunnel()
     {
         var options = Entra();
