@@ -154,6 +154,9 @@ public static class ControllerServiceCollectionExtensions
             provider.GetRequiredService<IEnergyQuarterHourRepository>(), provider.GetRequiredService<IHeatPumpEnergyHourRepository>(),
             provider.GetRequiredService<IEvChargingSessionRepository>(), provider.GetRequiredService<IControllerSettingStore>(),
             provider.GetRequiredService<IUtcClock>(), provider.GetRequiredService<EnergyCostReportService>())));
+        // Read-only partner API for FinancePilot; off without PartnerApi__Key and PartnerApi__ListenUrl in the environment.
+        services.AddSingleton(new TibberVictronController.Api.Partner.PartnerApiOptions(configuration["PartnerApi:ListenUrl"], configuration["PartnerApi:Key"]));
+        services.AddHostedService<TibberVictronController.Api.Partner.PartnerApiHostedService>();
         services.AddSingleton<IVehicleChargingHistorySource>(provider => provider.GetRequiredService<CarDataService>());
         services.AddScoped(provider => new EvChargingHistoryImportService(new EvChargingHistoryImportDependencies(
             provider.GetRequiredService<IVehicleChargingHistorySource>(), provider.GetRequiredService<IEnergyQuarterHourRepository>(),

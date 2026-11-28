@@ -169,6 +169,17 @@ with the controller's client credentials) and wrote it into the database on the 
   follow a community copy of BMW's customer API specification (BMW's own page could not be read); the parser accepts
   epoch seconds, epoch milliseconds and ISO times. These sessions have no RFID card: the key setting "Ladungen ohne
   Ladekarte zahlt" (`chargingWithoutCardParty`) assigns them to a party, otherwise they are split by the key.
+  Result 2026-11-27: BMW's API only returns about the last 30 days (older windows: `CU-401 Parameter invalid`), all of
+  them already measured by the wallbox, so nothing was written this way.
+- **Car charging from the BMW export (2026-11-28, one-time script):** the operator exported the charging history from
+  BMW month by month (xlsx: plug-in and unplug time, energy in whole kWh, charging duration, address). 102 sessions at
+  the site address (house numbers 1 to 3 of the street: BMW's map matching varies) were used, 13 of them already
+  measured by the wallbox (from 2026-11-01 09:00 UTC, the first quarter hour with `EvCoveredSeconds > 0`) skipped. The
+  export does not say when inside the plug-in window the car charged; the charging shows in the house consumption, so
+  the energy went into the quarter hours of the window with the highest house consumption (as many as the charging
+  duration covers), in proportion to their consumption above the window's lower quartile, at most the house
+  consumption and 2.75 kWh per quarter hour. 1,944 kWh in 2,090 quarter hours (January to October), 17.9 kWh found no
+  room. Undo: set `EvCoveredSeconds = 0`, `EvChargingKwh = NULL` for the quarter hours before 2026-11-01 09:00 UTC.
 - **No price before 2026-05-05:** the cost report shows partial cost there; the cost split uses the fallback price.
 - **Undo:** delete `EnergyQuarterHours` rows with `GridSource = 'HagerImport'`, reset the balance group of the rows
   before 2026-10-25 15:00 UTC (coverage 0, values NULL) and delete `HeatPumpEnergyHours` before 2026-10-20 16:00 UTC.
@@ -213,3 +224,28 @@ were also exported to `backups/LiveConsumptionSamples-20261108-1622.csv.gz` on t
 - Page checked in headless Chrome with synthetic data in the Zentrale (dark and light) and classic designs at
   1440, 1280 and 1100 px and at 390 px phone width (DevTools device emulation): no horizontal overflow, aligned day
   charts, readable navigation.
+
+## Partner API for FinancePilot (step 6)
+
+Operator request 2026-11-27: FinancePilot (separate app on the same Pi, Docker) takes the monthly cost split and puts
+it together with bank bookings flagged as shared costs into an annual statement per party. Operator decisions: read-only
+API with key provided by EnergyFlowPilot; flagged bookings are split by the same key; no settlement of payments; page
+and PDF per party in FinancePilot.
+
+- **Listener:** `PartnerApiHostedService` starts its own Kestrel listener at `PartnerApi__ListenUrl`
+  (`http://172.31.249.1:5095`: the host's address on FinancePilot's internal Docker network `finance-partner`), separate
+  from the main application on 127.0.0.1:5094 and not proxied by nginx. Only a fixed IP address with an explicit port is
+  accepted, never loopback (reachable through nginx and the Funnel) or 0.0.0.0. When the address does not exist (network
+  down) it retries every minute; it never stops or delays the main application and the battery control.
+- **Key:** `PartnerApi__Key` (at least 32 characters) in `/etc/energyflowpilot/api.env`, compared in constant time
+  over SHA-256; FinancePilot sends it as `X-Api-Key`. Without key and address the listener stays off. Missing or wrong
+  key: 401 without body and a warning with the sender address. `scripts/deploy/financepilot-partner-key.sh` (sudo on
+  the Pi) creates a key and writes it into both environment files without showing it.
+- **Contract:** `GET /internal/v1/cost-split?year=JJJJ` (2020 to the current year, otherwise 400 with German message);
+  everything else on that port is 404. Response (camelCase, amounts in euro cents, energy in kWh): `year`,
+  `generatedAtUtc`, `evaluatedUntilUtc`, `yearComplete`, `currency`, `parties` (name, sharePercent), `months` (from
+  the cost split's month rows: `month` "JJJJ-MM", `complete`, and the split fields) and `total` for the year so far with
+  `energyCostCents`, `baseFeeCents`, `baseFeeComplete`, `totalCents`, `heatPump`/`household` (kWh, costCents),
+  `vehicles` (label, party, kWh, costCents), `sharedEnergyCostCents`, `parties` (name, sharePercent, vehicleCostCents,
+  sharedEnergyCostCents, baseFeeCents, totalCents), `houseCoveragePercent`, `heatPumpCoveragePercent`; `notes` (German).
+  Fields are only added, never renamed (FinancePilot depends on them). Mapping: `CostSplitPartnerMapper`.
