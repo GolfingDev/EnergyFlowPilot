@@ -116,6 +116,7 @@ export interface CostSplitConfigDto {
   parties: CostSplitPartyDto[];
   vehicles: CostSplitVehicleDto[];
   chargingWithoutCardParty: string | null;
+  chargingWithoutCardVehicle: string | null;
 }
 export interface KnownChargingCardDto { idTag: string; sessions: number; lastStartedAtUtc: string }
 export interface CostSplitConfigResponseDto { config: CostSplitConfigDto; knownCards: KnownChargingCardDto[] }

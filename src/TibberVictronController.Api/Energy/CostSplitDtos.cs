@@ -7,7 +7,7 @@ public sealed record CostSplitPartyDto(string? Name, decimal SharePercent);
 public sealed record CostSplitVehicleDto(string? IdTag, string? Name, string? Party);
 
 public sealed record CostSplitConfigDto(decimal FallbackPricePerKwh, double StorageCapacityKwh, IReadOnlyList<CostSplitPartyDto>? Parties,
-    IReadOnlyList<CostSplitVehicleDto>? Vehicles, string? ChargingWithoutCardParty = null);
+    IReadOnlyList<CostSplitVehicleDto>? Vehicles, string? ChargingWithoutCardParty = null, string? ChargingWithoutCardVehicle = null);
 
 public sealed record EvChargingHistoryImportDto(bool Written, int Sessions, int HomeSessions, int OtherSessions, int SessionsWithoutPlace,
     double HomeKwh, double ImportedKwh, double SkippedMeasuredKwh, double SkippedWithoutHouseKwh, int QuarterHours, DateTimeOffset? FirstSessionUtc,
@@ -51,12 +51,13 @@ public static class CostSplitDtoMapper
 {
     public static CostSplitConfigDto Map(CostSplitConfig config) => new(config.FallbackPricePerKwh, config.StorageCapacityKwh,
         config.Parties.Select(party => new CostSplitPartyDto(party.Name, party.SharePercent)).ToArray(),
-        config.Vehicles.Select(vehicle => new CostSplitVehicleDto(vehicle.IdTag, vehicle.Name, vehicle.Party)).ToArray(), config.ChargingWithoutCardParty);
+        config.Vehicles.Select(vehicle => new CostSplitVehicleDto(vehicle.IdTag, vehicle.Name, vehicle.Party)).ToArray(), config.ChargingWithoutCardParty,
+        config.ChargingWithoutCardVehicle);
 
     public static CostSplitConfig Map(CostSplitConfigDto dto) => new(dto.FallbackPricePerKwh, dto.StorageCapacityKwh,
         (dto.Parties ?? []).Select(party => new CostSplitParty(party.Name ?? string.Empty, party.SharePercent)).ToArray(),
         (dto.Vehicles ?? []).Select(vehicle => new CostSplitVehicle(vehicle.IdTag ?? string.Empty, vehicle.Name ?? string.Empty, vehicle.Party ?? string.Empty))
-            .ToArray()) { ChargingWithoutCardParty = dto.ChargingWithoutCardParty };
+            .ToArray()) { ChargingWithoutCardParty = dto.ChargingWithoutCardParty, ChargingWithoutCardVehicle = dto.ChargingWithoutCardVehicle };
 
     public static CostSplitReportDto Map(CostSplitReport report, EnergyPeriod period, TimeZoneInfo zone)
     {

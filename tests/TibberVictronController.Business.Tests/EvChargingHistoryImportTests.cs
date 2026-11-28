@@ -95,6 +95,29 @@ public sealed class EvChargingHistoryImportTests
         Assert.Equal(0.30m, report.Totals.Parties.Single(party => party.Name == "Oben").VehicleCost);
     }
 
+    [Fact]
+    public void ACarAppearsOnceWithItsCardAndItsChargingWithoutCard()
+    {
+        var parties = new[] { new CostSplitParty("Oben", 50), new CostSplitParty("Unten", 50) };
+        var vehicles = new[] { new CostSplitVehicle("CARD-A", "BMW", "Oben") };
+        // Stored before 2026-11-28 with only the party: its only car becomes the owner of the charging without a card.
+        var stored = CostSplitConfigs.Parse("""{"parties":[{"name":"Oben","sharePercent":50},{"name":"Unten","sharePercent":50}],"vehicles":[{"idTag":"CARD-A","name":"BMW","party":"Oben"}],"chargingWithoutCardParty":"Oben"}""");
+        Assert.Equal("CARD-A", stored.ChargingWithoutCardVehicle);
+        var config = CostSplitConfigs.Validate(new CostSplitConfig(0.29m, 24, parties, vehicles) { ChargingWithoutCardVehicle = "CARD-A", ChargingWithoutCardParty = "Unten" });
+        Assert.Null(config.ChargingWithoutCardParty);
+        Assert.Throws<ArgumentException>(() => CostSplitConfigs.Validate(config with { ChargingWithoutCardVehicle = "CARD-X" }));
+
+        var withoutCard = Slot(Start, balance: true, evMeasured: true) with { GridImportKwh = 2, HouseConsumptionKwh = 2, EvChargingKwh = 1, PricePerKwh = 0.30m };
+        var withCard = withoutCard with { SlotStartUtc = Start.AddMinutes(15), EvChargingKwh = 1.5 };
+        var session = new EvChargingSession(1, "halo", 1, "CARD-A", Start.AddMinutes(15), 0, Start.AddMinutes(30), 1500, null, null, null);
+        var report = EnergyCostSplitCalculator.Calculate(new EnergyCostSplitInput([withoutCard, withCard], [], [session], config,
+            [new TariffPeriod(new DateOnly(2026, 1, 1), "T", 0m, 0.09m)], 0.09m, TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin"),
+            Start, Start.AddMinutes(30), []));
+
+        var car = Assert.Single(report.Totals.Vehicles);
+        Assert.Equal(("BMW", "Oben", 2.5), (car.Label, car.Party, car.Kwh));
+    }
+
     private static VehicleChargingSession Session(DateTimeOffset start, DateTimeOffset end, double kwh, double? latitude, double? longitude,
         params VehicleChargingBlock[] blocks) => new(start, end, kwh, latitude, longitude, null, false, blocks);
 

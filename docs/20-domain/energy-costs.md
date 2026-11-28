@@ -168,7 +168,11 @@ with the controller's client credentials) and wrote it into the database on the 
   balance and without a wallbox measurement (`EvCoveredSeconds = 0`); measured values are never replaced. Field names
   follow a community copy of BMW's customer API specification (BMW's own page could not be read); the parser accepts
   epoch seconds, epoch milliseconds and ISO times. These sessions have no RFID card: the key setting "Ladungen ohne
-  Ladekarte zahlt" (`chargingWithoutCardParty`) assigns them to a party, otherwise they are split by the key.
+  Ladekarte gehören zu" assigns them to a car (`chargingWithoutCardVehicle`, its card id) or, without a car, to a party
+  (`chargingWithoutCardParty`); otherwise they are split by the key. **One row per car** (operator 2026-11-28: "Ein Auto
+  sollte immer nur einmal auftauchen"): the split adds up all cards of a car (same name and party) and the charging
+  without a card assigned to it. A configuration stored with only a party is read with that party's car when it has
+  exactly one.
   Result 2026-11-27: BMW's API only returns about the last 30 days (older windows: `CU-401 Parameter invalid`), all of
   them already measured by the wallbox, so nothing was written this way.
 - **Car charging from the BMW export (2026-11-28, one-time script):** the operator exported the charging history from

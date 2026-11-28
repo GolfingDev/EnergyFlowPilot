@@ -26,6 +26,16 @@ public sealed record CostSplitConfig(
     /// </summary>
     public string? ChargingWithoutCardParty { get; init; }
 
+    /// <summary>
+    /// Card (id tag) of the car that charging without a card belongs to (operator 2026-11-28: "Ein Auto sollte immer nur
+    /// einmal auftauchen"); takes precedence over <see cref="ChargingWithoutCardParty"/>.
+    /// </summary>
+    public string? ChargingWithoutCardVehicle { get; init; }
+
+    /// <summary>The configured car a charging card (empty: charging without a card) belongs to; null when none.</summary>
+    public CostSplitVehicle? VehicleFor(string idTag) =>
+        Vehicles.FirstOrDefault(vehicle => string.Equals(vehicle.IdTag, idTag.Length == 0 ? ChargingWithoutCardVehicle : idTag, StringComparison.Ordinal));
+
     /// <summary>Operator decision 2026-11-26: 29 ct/kWh where no dynamic price is known.</summary>
     public const decimal DefaultFallbackPricePerKwh = 0.29m;
 
@@ -51,7 +61,14 @@ public static class CostSplitConfigs
             return stored is null ? CostSplitConfig.Default : new CostSplitConfig(
                 stored.FallbackPricePerKwh ?? CostSplitConfig.DefaultFallbackPricePerKwh,
                 stored.StorageCapacityKwh ?? CostSplitConfig.DefaultStorageCapacityKwh,
-                stored.Parties ?? [], stored.Vehicles ?? []) { ChargingWithoutCardParty = stored.ChargingWithoutCardParty };
+                stored.Parties ?? [], stored.Vehicles ?? [])
+            {
+                ChargingWithoutCardParty = stored.ChargingWithoutCardParty,
+                // Stored before 2026-11-28 with only a party: the only car of that party is the one.
+                ChargingWithoutCardVehicle = stored.ChargingWithoutCardVehicle ?? ((stored.Vehicles ?? [])
+                    .Where(vehicle => stored.ChargingWithoutCardParty is not null && string.Equals(vehicle.Party, stored.ChargingWithoutCardParty, StringComparison.OrdinalIgnoreCase))
+                    .ToArray() is [var only] ? only.IdTag : null)
+            };
         }
         catch (JsonException)
         {
@@ -60,7 +77,7 @@ public static class CostSplitConfigs
     }
 
     public static string Serialize(CostSplitConfig config) => JsonSerializer.Serialize(new StoredConfig(config.FallbackPricePerKwh,
-        config.StorageCapacityKwh, config.Parties.ToArray(), config.Vehicles.ToArray(), config.ChargingWithoutCardParty), Json);
+        config.StorageCapacityKwh, config.Parties.ToArray(), config.Vehicles.ToArray(), config.ChargingWithoutCardParty, config.ChargingWithoutCardVehicle), Json);
 
     public static CostSplitConfig Validate(CostSplitConfig config)
     {
@@ -105,9 +122,21 @@ public static class CostSplitConfigs
         if (!string.IsNullOrWhiteSpace(config.ChargingWithoutCardParty))
             withoutCard = parties.FirstOrDefault(party => string.Equals(party.Name, config.ChargingWithoutCardParty.Trim(), StringComparison.OrdinalIgnoreCase))?.Name
                 ?? throw new ArgumentException("Die Partie für Ladungen ohne Ladekarte gibt es nicht.");
-        return new CostSplitConfig(config.FallbackPricePerKwh, config.StorageCapacityKwh, parties, vehicles) { ChargingWithoutCardParty = withoutCard };
+        string? withoutCardVehicle = null;
+        if (!string.IsNullOrWhiteSpace(config.ChargingWithoutCardVehicle))
+        {
+            var vehicle = vehicles.FirstOrDefault(candidate => candidate.IdTag == config.ChargingWithoutCardVehicle.Trim())
+                ?? throw new ArgumentException("Das Auto für Ladungen ohne Ladekarte gibt es nicht.");
+            // The car decides who pays; a party chosen as well would contradict it.
+            (withoutCardVehicle, withoutCard) = (vehicle.IdTag, null);
+        }
+
+        return new CostSplitConfig(config.FallbackPricePerKwh, config.StorageCapacityKwh, parties, vehicles)
+        {
+            ChargingWithoutCardParty = withoutCard, ChargingWithoutCardVehicle = withoutCardVehicle
+        };
     }
 
     private sealed record StoredConfig(decimal? FallbackPricePerKwh, double? StorageCapacityKwh, CostSplitParty[]? Parties, CostSplitVehicle[]? Vehicles,
-        string? ChargingWithoutCardParty);
+        string? ChargingWithoutCardParty, string? ChargingWithoutCardVehicle = null);
 }

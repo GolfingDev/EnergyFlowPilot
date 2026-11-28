@@ -14,7 +14,13 @@ const capacity = ref('');
 const parties = ref<PartyRow[]>([]);
 const vehicles = ref<VehicleRow[]>([]);
 const knownCards = ref<KnownChargingCardDto[]>([]);
-const withoutCardParty = ref<string | null>(null);
+// Charging without a card belongs to a car (one row per car in the split) or, without a car, to a party.
+const withoutCard = ref<string | null>(null);
+const withoutCardItems = computed(() => [
+  { title: 'nach Schlüssel', value: null as string | null },
+  ...vehicles.value.filter((vehicle) => vehicle.idTag.trim()).map((vehicle) => ({ title: `${vehicle.name || vehicle.idTag} (${vehicle.party})`, value: `vehicle:${vehicle.idTag.trim()}` })),
+  ...partyNames.value.map((name) => ({ title: `${name} (ohne Auto)`, value: `party:${name}` }))
+]);
 const importing = ref(false);
 const importResult = ref<EvChargingHistoryImportDto | null>(null);
 const importMessage = ref<{ type: 'error' | 'ok'; text: string } | null>(null);
@@ -35,7 +41,8 @@ function apply(config: CostSplitConfigDto): void {
   capacity.value = decimal(config.storageCapacityKwh);
   parties.value = config.parties.map((party) => ({ name: party.name, share: decimal(party.sharePercent) }));
   vehicles.value = config.vehicles.map((vehicle) => ({ ...vehicle }));
-  withoutCardParty.value = config.chargingWithoutCardParty;
+  withoutCard.value = config.chargingWithoutCardVehicle ? `vehicle:${config.chargingWithoutCardVehicle}`
+    : config.chargingWithoutCardParty ? `party:${config.chargingWithoutCardParty}` : null;
 }
 
 /** One-time import of the car's home charging from BMW (preview first, then write). Each run costs BMW queries. */
@@ -75,7 +82,8 @@ async function save(): Promise<void> {
       storageCapacityKwh: parse(capacity.value),
       parties: parties.value.map((party) => ({ name: party.name, sharePercent: parse(party.share) })),
       vehicles: vehicles.value.map((vehicle) => ({ ...vehicle })),
-      chargingWithoutCardParty: withoutCardParty.value || null
+      chargingWithoutCardParty: withoutCard.value?.startsWith('party:') ? withoutCard.value.slice(6) : null,
+      chargingWithoutCardVehicle: withoutCard.value?.startsWith('vehicle:') ? withoutCard.value.slice(8) : null
     };
     if (Number.isNaN(body.fallbackPricePerKwh) || Number.isNaN(body.storageCapacityKwh) || body.parties.some((party) => Number.isNaN(party.sharePercent)))
       throw new Error('Bitte gültige Zahlen eingeben.');
@@ -122,10 +130,10 @@ async function save(): Promise<void> {
       <v-btn size="small" variant="text" prepend-icon="mdi-plus" :disabled="partyNames.length === 0" @click="vehicles.push({ idTag: '', name: '', party: partyNames[0] ?? '' })">Auto hinzufügen</v-btn>
 
       <div class="split-editor__row split-editor__row--settings mt-2">
-        <v-select v-model="withoutCardParty" :items="[{ title: 'nach Schlüssel', value: null }, ...partyNames.map((name) => ({ title: name, value: name }))]"
-          label="Ladungen ohne Ladekarte zahlt" density="compact" hide-details />
+        <v-select v-model="withoutCard" :items="withoutCardItems"
+          label="Ladungen ohne Ladekarte gehören zu" density="compact" hide-details />
       </div>
-      <p class="z-note">Gilt für Ladungen ohne Ladevorgang an der Wallbox, z. B. aus der BMW-Ladehistorie vor dem 25.10.2026.</p>
+      <p class="z-note">Gilt für Ladungen ohne Ladevorgang an der Wallbox, z. B. aus der BMW-Ladehistorie vor November 2026. Einem Auto zugeordnet, erscheinen sie in derselben Zeile wie seine Ladungen an der Wallbox.</p>
 
       <div class="d-flex flex-wrap ga-2 mt-3">
         <v-btn size="small" color="primary" variant="tonal" :loading="saving" @click="save">Speichern</v-btn>

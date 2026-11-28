@@ -248,16 +248,24 @@ public static class EnergyCostSplitCalculator
         var unbalanced = carUses.Concat(heatPumpUses).Where(use => !use.Balanced).ToArray();
         var energyCost = houseCost + unbalanced.Sum(use => use.Cost);
 
-        var vehicles = carUses.GroupBy(use => use.IdTag, StringComparer.Ordinal)
+        // One row per car (operator 2026-11-28): its cards and the charging without a card that belongs to it (e.g. from
+        // the car's own history) are added up; only cards and charging nobody assigned stay rows of their own.
+        static string Short(string idTag) => idTag.Length > 4 ? idTag[^4..] : idTag;
+        var vehicles = carUses
+            .Select(use => (Use: use, Vehicle: input.Config.VehicleFor(use.IdTag)))
+            .GroupBy(item => item.Vehicle is { } vehicle
+                ? "car:" + (vehicle.Name.Length > 0 ? vehicle.Name.ToUpperInvariant() : vehicle.IdTag) + "|" + vehicle.Party
+                : "card:" + item.Use.IdTag, StringComparer.Ordinal)
             .Select(group =>
             {
-                var configured = group.Key.Length == 0 ? null
-                    : input.Config.Vehicles.FirstOrDefault(vehicle => string.Equals(vehicle.IdTag, group.Key, StringComparison.Ordinal));
+                var (first, configured) = group.First();
                 var label = configured is { Name.Length: > 0 } ? configured.Name
-                    : group.Key.Length == 0 ? "Auto ohne Ladekarte" : $"Karte …{(group.Key.Length > 4 ? group.Key[^4..] : group.Key)}";
-                // Charging without a card (no wallbox session, e.g. from the car's own history) goes to the configured party.
-                var party = group.Key.Length == 0 ? input.Config.ChargingWithoutCardParty : configured?.Party;
-                return new CostSplitVehicleShare(group.Key, label, party, group.Sum(use => use.Kwh), group.Sum(use => use.Cost));
+                    : configured is not null ? $"Auto (Karte …{Short(configured.IdTag)})"
+                    : first.IdTag.Length == 0 ? "Auto ohne Ladekarte" : $"Karte …{Short(first.IdTag)}";
+                // Charging without a card and without a car goes to the configured party (or the key).
+                var party = configured?.Party ?? (first.IdTag.Length == 0 ? input.Config.ChargingWithoutCardParty : null);
+                return new CostSplitVehicleShare(configured?.IdTag ?? first.IdTag, label, party, group.Sum(item => item.Use.Kwh),
+                    group.Sum(item => item.Use.Cost));
             })
             .OrderBy(vehicle => vehicle.Party is null).ThenBy(vehicle => vehicle.Label, StringComparer.CurrentCulture)
             .ToArray();
