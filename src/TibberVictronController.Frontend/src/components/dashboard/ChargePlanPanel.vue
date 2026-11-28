@@ -57,6 +57,7 @@ interface EvChargingControlDto {
   updatedAtUtc: string | null;
   commandProblem: string | null;
   missingSettings?: string[];
+  carProblem?: string | null;
 }
 
 interface EvBaseChoiceDto {
@@ -249,6 +250,7 @@ onBeforeUnmount(() => window.clearInterval(timer));
         </template>
         <template v-else>Über den Bedarf hinaus nur mit PV-Überschuss: {{ plan.cheapThreshold.problem }}</template>
       </p>
+      <v-alert v-if="control?.carProblem" class="mt-2" type="warning" variant="tonal" density="compact">{{ control.carProblem }}</v-alert>
       <v-alert v-if="control?.commandProblem" class="mt-2" type="warning" variant="tonal" density="compact">{{ control.commandProblem }}</v-alert>
       <div v-if="baseChoice?.transactionId && baseChoice.canDecide" class="d-flex flex-wrap align-center ga-2 mt-2">
         <v-btn v-if="!baseChoice.isStopped" size="small" color="error" variant="tonal" prepend-icon="mdi-stop" :loading="choosing"

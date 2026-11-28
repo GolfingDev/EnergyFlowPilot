@@ -85,6 +85,9 @@ export function statusLines(data: ZentraleData): StatusLine[] {
     lines.push({ icon: 'mdi-car-electric-outline', color: 'var(--z-ev)', severity: 'info', target: 'ev',
       text: `E-Auto: ${evModeLabels[state.evControl.mode]}${state.evControl.reason ? ` – ${state.evControl.reason}` : '.'}` });
   }
+  if (state.evControl?.carProblem) {
+    lines.push({ icon: 'mdi-car-off', color: 'var(--efp-warning)', severity: 'warning', target: 'ev', text: `E-Auto: ${state.evControl.carProblem}` });
+  }
   if (state.evControl?.commandProblem) {
     lines.push({ icon: 'mdi-alert-outline', color: 'var(--efp-warning)', severity: 'warning', target: 'ev', text: `Wallbox: ${state.evControl.commandProblem}` });
   }

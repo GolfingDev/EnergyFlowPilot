@@ -120,6 +120,28 @@ public sealed class EvChargingControlServiceTests : IDisposable
         Assert.Equal(1, control.Clears);
     }
 
+    [Fact]
+    public async Task CarThatDoesNotTakeTheOfferedCurrentIsShownWithoutAnyCommand()
+    {
+        // Automatic off: the wallbox charges by its own (full) setting, and the car answers SuspendedEV.
+        charger.Current = charger.Current with { ConnectorStatus = EvConnectorStatus.SuspendedEv };
+        await service.RunCycleAsync(CancellationToken.None);
+        Assert.Null(state.Current.CarProblem);
+
+        clock.Advance(EvCarNotDrawingWatch.Patience);
+        await service.RunCycleAsync(CancellationToken.None);
+
+        Assert.Contains("nimmt seit 13:00 Uhr keinen Strom ab", state.Current.CarProblem);
+        Assert.Empty(control.SentAmps);
+        Assert.Equal(0, control.Clears);
+
+        // Charging again clears the problem.
+        charger.Current = charger.Current with { ConnectorStatus = EvConnectorStatus.Charging };
+        clock.Advance(TimeSpan.FromSeconds(30));
+        await service.RunCycleAsync(CancellationToken.None);
+        Assert.Null(state.Current.CarProblem);
+    }
+
     private sealed class Clock : IUtcClock
     {
         public DateTimeOffset UtcNow { get; private set; } = new(2026, 11, 15, 12, 0, 0, TimeSpan.Zero);

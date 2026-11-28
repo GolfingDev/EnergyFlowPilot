@@ -48,6 +48,7 @@ export interface EvControlDto {
   updatedAtUtc: string | null;
   commandProblem: string | null;
   missingSettings?: string[];
+  carProblem?: string | null;
 }
 
 export type EvSlotReason = 'Trip' | 'PvSurplus' | 'BaseSoc' | 'CheapPrice' | 'ImmediateTarget';

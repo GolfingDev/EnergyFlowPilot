@@ -14,6 +14,9 @@ public sealed record EvChargingControlSnapshot(
 {
     /// <summary>Settings the plan is missing; the car page offers to enter them.</summary>
     public IReadOnlyList<string> MissingSettings { get; init; } = [];
+
+    /// <summary>The car does not take the offered current (German, for the car page); null otherwise.</summary>
+    public string? CarProblem { get; init; }
 }
 
 public sealed class EvChargingControlState
@@ -69,6 +72,7 @@ public sealed class EvChargingControlService(
     // Surplus readings of the last three minutes, and since when surplus charging runs or pauses.
     private readonly EvSurplusChargingTracker surplus = new();
     private readonly EvChargerLimitKeeper limits = new(control, clock);
+    private readonly EvCarNotDrawingWatch notDrawing = new();
     private EvChargePlan? plan;
     private string? planProblem;
     private IReadOnlyList<string> planMissingSettings = [];
@@ -129,7 +133,7 @@ public sealed class EvChargingControlService(
             surplus.Reset();
             await ApplyAsync(stop.Amps, cancellationToken);
             LogChange(stop);
-            state.Set(new EvChargingControlSnapshot(enabled, stop.Mode, stop.Amps, stop.Reason, now, limits.CommandProblem));
+            await PublishAsync(scope.ServiceProvider, now, new EvChargingControlSnapshot(enabled, stop.Mode, stop.Amps, stop.Reason, now, limits.CommandProblem), cancellationToken);
             return;
         }
 
@@ -139,7 +143,7 @@ public sealed class EvChargingControlService(
             await ApplyAsync(null, cancellationToken);
             load.Clear();
             plan = null;
-            state.Set(new EvChargingControlSnapshot(false, EvChargingMode.Off, null, "Automatik ausgeschaltet; die Wallbox lädt nach eigener Einstellung.", now, limits.CommandProblem));
+            await PublishAsync(scope.ServiceProvider, now, new EvChargingControlSnapshot(false, EvChargingMode.Off, null, "Automatik ausgeschaltet; die Wallbox lädt nach eigener Einstellung.", now, limits.CommandProblem), cancellationToken);
             return;
         }
 
@@ -153,8 +157,8 @@ public sealed class EvChargingControlService(
             // Unplugged: the next car starts without run time or pause. A wallbox that merely lost its connection
             // keeps charging at its last limit, so the surplus state stays as it is.
             if (wallbox.IsConnected) surplus.Reset();
-            state.Set(new EvChargingControlSnapshot(true, EvChargingMode.Waiting, null,
-                wallbox.IsConnected ? "Kein Auto angesteckt." : "Wallbox nicht verbunden.", now, limits.CommandProblem));
+            await PublishAsync(scope.ServiceProvider, now, new EvChargingControlSnapshot(true, EvChargingMode.Waiting, null,
+                wallbox.IsConnected ? "Kein Auto angesteckt." : "Wallbox nicht verbunden.", now, limits.CommandProblem), cancellationToken);
             return;
         }
 
@@ -177,7 +181,47 @@ public sealed class EvChargingControlService(
         surplus.Observe(decision, now);
         await ApplyAsync(decision.Amps, cancellationToken);
         LogChange(decision);
-        state.Set(new EvChargingControlSnapshot(true, decision.Mode, decision.Amps, decision.Reason, now, limits.CommandProblem) { MissingSettings = planMissingSettings });
+        await PublishAsync(scope.ServiceProvider, now, new EvChargingControlSnapshot(true, decision.Mode, decision.Amps, decision.Reason, now, limits.CommandProblem) { MissingSettings = planMissingSettings }, cancellationToken);
+    }
+
+    // Every cycle, whatever the automatic decided, checks whether the car takes what the wallbox really offers: the
+    // confirmed limit, or with none its own full setting. Reading only; nothing is sent to the wallbox for it.
+    private async Task PublishAsync(IServiceProvider services, DateTimeOffset now, EvChargingControlSnapshot snapshot, CancellationToken cancellationToken)
+    {
+        var wallbox = charger.Current;
+        var car = services.GetService<ICarStatusSource>()?.Car;
+        var watch = notDrawing.Observe(new EvCarNotDrawingInput(now, wallbox, limits.AppliedAmps, car?.StateOfChargePercent, car?.TargetStateOfChargePercent));
+        string? problem = null;
+        if (watch.SinceUtc is { } since)
+        {
+            var local = TimeZoneInfo.ConvertTime(since, TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin"));
+            var offer = limits.AppliedAmps is { } amps ? $"{amps:0} A" : "Strom";
+            problem = $"Das Auto nimmt seit {local:HH:mm} Uhr keinen Strom ab, obwohl die Wallbox {offer} freigibt. Vermutlich schläft es: " +
+                "Kabel am Auto ab- und wieder anstecken oder in der My-BMW-App das Laden starten.";
+            if (watch.Notify)
+            {
+                logger.LogWarning("Wallbox-Steuerung: {Problem}", problem);
+                await NotifyNotDrawingAsync(services, problem, wallbox.ActiveTransactionId, cancellationToken);
+            }
+        }
+
+        state.Set(snapshot with { CarProblem = problem });
+    }
+
+    // Once per charging session. A failed push only costs the message; the car page still shows the problem.
+    private async Task NotifyNotDrawingAsync(IServiceProvider services, string problem, int? transaction, CancellationToken cancellationToken)
+    {
+        if (services.GetService<Push.WebPushService>() is not { } push) return;
+        try
+        {
+            var message = new Push.PushMessage("ev-not-drawing", "Auto lädt nicht", problem, $"ev-not-drawing-{transaction}", "/car");
+            var (delivered, failed) = await push.SendAsync(message, null, TimeSpan.FromHours(2), cancellationToken);
+            logger.LogInformation("Hinweis \"Auto lädt nicht\" per Push: {Delivered} zugestellt, {Failed} fehlgeschlagen.", delivered, failed);
+        }
+        catch (Exception exception) when (IsFailure(exception, cancellationToken))
+        {
+            logger.LogWarning(exception, "Hinweis \"Auto lädt nicht\" konnte nicht per Push gesendet werden.");
+        }
     }
 
     // Each change of the wallbox decision is logged with its reason, so a charging night can be explained afterwards

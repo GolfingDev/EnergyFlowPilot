@@ -29,7 +29,7 @@ public static class EvTripEndpoints
         {
             var current = state.Current;
             return TypedResults.Ok(new EvChargingControlDto(current.Enabled, current.Mode.ToString(), current.Amps, current.Reason,
-                current.UpdatedAtUtc == DateTimeOffset.MinValue ? null : current.UpdatedAtUtc, current.CommandProblem) { MissingSettings = current.MissingSettings });
+                current.UpdatedAtUtc == DateTimeOffset.MinValue ? null : current.UpdatedAtUtc, current.CommandProblem) { MissingSettings = current.MissingSettings, CarProblem = current.CarProblem });
         }).WithName("GetEvChargingControl").WithTags("EvCharging");
         endpoints.MapGet("/api/ev-charging/calendar", GetCalendarStatusAsync).WithName("GetCalendarSyncStatus").WithTags("EvCharging").RequireDriver();
         endpoints.MapPost("/api/ev-charging/calendar/sync", SyncCalendarAsync).WithName("SyncCalendar").WithTags("EvCharging").RequireDriver();
@@ -309,6 +309,9 @@ public sealed record EvTripSkipRequestDto(bool Skipped);
 public sealed record EvChargingControlDto(bool Enabled, string Mode, double? Amps, string Reason, DateTimeOffset? UpdatedAtUtc, string? CommandProblem)
 {
     public IReadOnlyList<string> MissingSettings { get; init; } = [];
+
+    /// <summary>The car does not take the offered current; null otherwise.</summary>
+    public string? CarProblem { get; init; }
 }
 
 public sealed record EvChargeSlotDto(
