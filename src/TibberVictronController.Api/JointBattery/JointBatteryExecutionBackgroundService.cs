@@ -124,6 +124,9 @@ public sealed class JointBatteryExecutionBackgroundService(IServiceScopeFactory 
                 var manualStore = new JointManualChargeStore(settings, clock);
                 if (await manualStore.ReadAsync(cycle.Token) is not null)
                     await FinishManualChargeAsync(services, manualStore, "Manuelle Ladung beendet, weil die gemeinsame Steuerung ausgeschaltet oder im Shadow-Modus ist.", cycle.Token);
+                var circuitTestStore = new JointCircuitTestStore(settings, clock);
+                if (await circuitTestStore.ReadEndAsync(cycle.Token) is not null)
+                    await FinishCircuitTestAsync(services, circuitTestStore, "Sicherungstest beendet, weil die gemeinsame Steuerung ausgeschaltet oder im Shadow-Modus ist.", cycle.Token);
             }
             if ((pending && !ownership.JointControlActive) || ((!enabled || dryRun) && (pending || ownership.JointControlActive)))
             {
@@ -221,6 +224,16 @@ public sealed class JointBatteryExecutionBackgroundService(IServiceScopeFactory 
         }
         if (missingLimits.Count > 0) return (null, default, "Bestaetigte Anschluss- und Phasengrenzen fehlen.", missingLimits);
 
+        // A circuit test holds both batteries and replaces the plan (and a manual charge, which cannot start during
+        // one); when it expires, this same tick falls back to the plan.
+        var circuitTestStore = new JointCircuitTestStore(settings, clock);
+        if (await circuitTestStore.ReadEndAsync(token) is { } circuitTestEnd)
+        {
+            var testSelectedAt = clock.UtcNow;
+            if (testSelectedAt < circuitTestEnd) return (JointCircuitTest.HoldCommand(testSelectedAt), testSelectedAt, null, []);
+            await FinishCircuitTestAsync(services, circuitTestStore, "Sicherungstest nach Ablauf der gewaehlten Dauer beendet; die Planung steuert die Akkus wieder.", token);
+        }
+
         // An operator's manual charge replaces the plan; when it ends, this same tick falls back to the plan.
         var manualStore = new JointManualChargeStore(settings, clock);
         if (await manualStore.ReadAsync(token) is { } manual)
@@ -307,6 +320,15 @@ public sealed class JointBatteryExecutionBackgroundService(IServiceScopeFactory 
         logger.LogInformation("{Message}", message);
         await services.GetRequiredService<IOperationalEventRepository>().SaveEventAsync(new OperationalEvent(Guid.NewGuid(),
             services.GetRequiredService<IUtcClock>().UtcNow, "JointBatteryManualCharge", "Information", message, "{}"), token);
+    }
+
+    private async Task FinishCircuitTestAsync(IServiceProvider services, JointCircuitTestStore store, string message, CancellationToken token)
+    {
+        await store.StopAsync(token);
+        state.CircuitTestResult = message;
+        logger.LogInformation("{Message}", message);
+        await services.GetRequiredService<IOperationalEventRepository>().SaveEventAsync(new OperationalEvent(Guid.NewGuid(),
+            services.GetRequiredService<IUtcClock>().UtcNow, "JointBatteryCircuitTest", "Information", message, "{}"), token);
     }
 
     private static Task SaveRecoveryAsync(IControllerSettingStore settings, IUtcClock clock, bool pending, CancellationToken token) =>

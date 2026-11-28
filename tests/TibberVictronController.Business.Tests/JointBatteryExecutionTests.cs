@@ -207,6 +207,20 @@ public sealed class JointBatteryExecutionTests
     }
 
     [Fact]
+    public void CircuitTestHoldIgnoresPvSurplusButStillFailsClosedOnStaleMeasurements()
+    {
+        var surplus = Live() with { PhaseGridWatts = [-1000, -1000, -1000] };
+        var hold = JointCircuitTest.HoldCommand(Now);
+        var limited = JointBatteryLiveLimiter.Limit(hold, surplus, Now);
+        Assert.Equal(0, limited.VictronWatts);
+        Assert.Equal(0, limited.E3dcWatts);
+        Assert.Null(limited.ChargeSource);
+        // Even a hold that was built with non-zero watts by mistake never moves a battery.
+        Assert.Equal(0, JointBatteryLiveLimiter.Limit(hold with { VictronWatts = 2000, E3dcWatts = 1000 }, surplus, Now).VictronWatts);
+        Assert.Throws<InvalidOperationException>(() => JointBatteryLiveLimiter.Limit(hold, surplus with { MeasuredAtUtc = Now.AddSeconds(-6) }, Now));
+    }
+
+    [Fact]
     public void NoSurplusKeepsHoldAndGridChargeIsNotChanged()
     {
         Assert.Equal(0, JointBatteryLiveLimiter.Limit(Command(0, 0) with { ChargeSource = null }, Live(), Now).VictronWatts);

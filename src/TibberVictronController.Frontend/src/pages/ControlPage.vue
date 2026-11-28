@@ -9,6 +9,7 @@ import EvChargerPanel from '../components/dashboard/EvChargerPanel.vue';
 import JointBatteryShadowPanel from '../components/dashboard/JointBatteryShadowPanel.vue';
 import WeishauptHotWaterPanel from '../components/heating/WeishauptHotWaterPanel.vue';
 import ZentraleBatteryControl from '../components/zentrale/ZentraleBatteryControl.vue';
+import ZentraleCircuitTest from '../components/zentrale/ZentraleCircuitTest.vue';
 import ZentraleEvControl from '../components/zentrale/ZentraleEvControl.vue';
 import ZentraleHeatPumpDetail from '../components/zentrale/ZentraleHeatPumpDetail.vue';
 import ZentraleSettingControl from '../components/zentrale/ZentraleSettingControl.vue';
@@ -74,6 +75,7 @@ const stopJoint = () => run(manualBusy, () => data.stopJointManualCharge());
       </div>
       <JointBatteryShadowPanel :state="data.state.shadow" :recovery-busy="recoveryBusy" :manual-charge-busy="manualBusy" :can-control="isAdmin"
         @confirm-recovery="confirmRecovery" @start-manual-charge="startJoint" @stop-manual-charge="stopJoint" />
+      <ZentraleCircuitTest v-if="isAdmin" can-control />
     </template>
 
     <template v-else-if="tab === 'ev'">

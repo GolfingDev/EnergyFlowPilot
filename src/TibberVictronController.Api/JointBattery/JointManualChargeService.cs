@@ -20,6 +20,8 @@ public sealed class JointManualChargeService(IControllerSettingStore settings, I
         async Task<bool> Flag(string key, bool fallback) => bool.TryParse((await settings.GetSettingAsync(key, token))?.Value, out var value) ? value : fallback;
         if (!await Flag(ControllerSettingDefaults.JointBatteryExecutionEnabledKey, false) || await Flag(ControllerSettingDefaults.VictronDryRunKey, true))
             return "Die manuelle Ladung beider Akkus benoetigt die eingeschaltete gemeinsame Steuerung ohne globalen Shadow-Modus.";
+        if (await new JointCircuitTestStore(settings, clock).ReadEndAsync(token) is { } testEnd && clock.UtcNow < testEnd)
+            return "Waehrend des Sicherungstests ist keine manuelle Ladung moeglich.";
         if (request.TargetKwh is <= 0 or > 100)
             return "Die Lademenge muss groesser 0 und hoechstens 100 kWh sein.";
         if (request.MaximumPowerKw is { } kw && kw is <= 0 or > 50)

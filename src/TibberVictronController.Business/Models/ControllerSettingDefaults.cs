@@ -22,6 +22,10 @@ public static class ControllerSettingDefaults
     public const string JointManualChargeBaselineKwhKey = JointManualChargePrefix + "baselineKwh";
     // Normal settings need a non-empty value; this marker means "baseline not captured yet".
     public const string JointManualChargeNoBaseline = "none";
+    // Internal state of a circuit test; written only by the circuit test service and the execution loop.
+    public const string JointCircuitTestPrefix = "jointBattery.circuitTest.";
+    public const string JointCircuitTestEndsAtUtcKey = JointCircuitTestPrefix + "endsAtUtc";
+    public const string JointCircuitTestMarkersKey = JointCircuitTestPrefix + "markers";
     public const string JointBatteryPhase1LimitKey = "jointBattery.phase1MaximumImportWatts";
     public const string JointBatteryPhase2LimitKey = "jointBattery.phase2MaximumImportWatts";
     public const string JointBatteryPhase3LimitKey = "jointBattery.phase3MaximumImportWatts";
@@ -224,6 +228,8 @@ public static class ControllerSettingDefaults
         new(JointManualChargeMaximumPowerWattsKey, "0", ControllerSettingSensitivity.Normal),
         new(JointManualChargeExpiresAtUtcKey, "1970-01-01T00:00:00.0000000+00:00", ControllerSettingSensitivity.Normal),
         new(JointManualChargeBaselineKwhKey, JointManualChargeNoBaseline, ControllerSettingSensitivity.Normal),
+        new(JointCircuitTestEndsAtUtcKey, "1970-01-01T00:00:00.0000000+00:00", ControllerSettingSensitivity.Normal),
+        new(JointCircuitTestMarkersKey, "[]", ControllerSettingSensitivity.Normal),
         new(JointBatteryPhase1LimitKey, "0", ControllerSettingSensitivity.Normal),
         new(JointBatteryPhase2LimitKey, "0", ControllerSettingSensitivity.Normal),
         new(JointBatteryPhase3LimitKey, "0", ControllerSettingSensitivity.Normal),

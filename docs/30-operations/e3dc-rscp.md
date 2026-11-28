@@ -197,8 +197,8 @@ Betreiberentscheidung vom 24.10.2026: Sobald die Ausfuehrung eine Viertelstunde 
 
 - Abweichungen entstehen nur durch eingestellte Grenzen, die in jedem Takt live geprueft werden: Planungsmaximum und Reserve je Akku, Phasen- und Victron-Zuleitungsgrenzen, Geraetegrenzen und keine Einspeisung durch Akkuentladung. Sie begrenzen die festgeschriebene Entscheidung, ersetzen sie aber nicht.
 - Since 2026-11-15: if the committed decision is a discharge that covers the whole planned demand, the decision is "cover the house demand" and the watts follow the measured demand upwards as well as downwards (section "Planned discharge follows the measured house demand").
-- **PV-Ueberschuss wird immer gespeichert** (Betreiberhinweis 24.10.2026: Bei „Halten“ stand der E3/DC auf neutral, wodurch auch seine eigene PV-Ladung stoppte; der Ueberschuss ging ins Netz). Zeigt die Bilanz ohne beide Akkus mehr als 200 W Einspeisung, laden die Akkus diesen Ueberschuss (abzueglich 100 W Sicherheitsabstand), verteilt nach freiem Platz bis 100 %. Das gilt bei „Halten“, geplantem PV-Laden und geplantem Entladen, auch innerhalb einer festgeschriebenen Viertelstunde. Geplantes Netzladen und die manuelle Ladung bleiben unveraendert.
-- Eine manuelle Ladung hat Vorrang. Ausschalten der gemeinsamen Steuerung oder der Shadow-Modus verwerfen die Festschreibung.
+- **PV-Ueberschuss wird immer gespeichert** (Betreiberhinweis 24.10.2026: Bei „Halten“ stand der E3/DC auf neutral, wodurch auch seine eigene PV-Ladung stoppte; der Ueberschuss ging ins Netz). Zeigt die Bilanz ohne beide Akkus mehr als 200 W Einspeisung, laden die Akkus diesen Ueberschuss (abzueglich 100 W Sicherheitsabstand), verteilt nach freiem Platz bis 100 %. Das gilt bei „Halten“, geplantem PV-Laden und geplantem Entladen, auch innerhalb einer festgeschriebenen Viertelstunde. Geplantes Netzladen und die manuelle Ladung bleiben unveraendert. Exception: the circuit test holds both batteries at 0 W even with PV surplus (section "Circuit test").
+- Eine manuelle Ladung hat Vorrang (a running circuit test before it). Ausschalten der gemeinsamen Steuerung oder der Shadow-Modus verwerfen die Festschreibung.
 - Festschreibung und ein spaeter abweichender Plan werden je Viertelstunde einmal als Betriebsereignis `JointBatteryPlanCommitment` protokolliert. Die Dashboard-Karte zeigt „Festgelegt bis …“.
 - Die Festschreibung liegt im Arbeitsspeicher. Ein Neustart mitten in der Viertelstunde schreibt die Entscheidung des danach ersten Plans fest.
 
@@ -222,6 +222,30 @@ Bei eingeschalteter gemeinsamer Steuerung (ohne globalen Shadow-Modus) kann im D
 - Obergrenze ist das Planungsmaximum je Akku, wie bei geplanter Netzladung.
 - Die Ladung ersetzt waehrend ihrer Dauer den wirtschaftlichen Plan und laedt unabhaengig vom Preis. Sie endet bei erreichter Menge, wenn beide Akkus ihr Planungsmaximum erreicht haben, nach einer Sicherheitsfrist von 6 Stunden, per Stopp im Dashboard oder beim Ausschalten der gemeinsamen Steuerung bzw. Aktivieren des Shadow-Modus. Danach uebernimmt im selben Takt wieder der Plan. Der Plan kann die geladene Energie spaeter wirtschaftlich wieder nutzen.
 - Der Zustand liegt in den internen Einstellungen `jointBattery.manualCharge.*`, die die Einstellungs-API nicht aendern darf. Ende und Grund werden als Betriebsereignis `JointBatteryManualCharge` protokolliert.
+
+### Circuit test (both batteries held at 0 W)
+
+Operator request 2026-11-28: find the permanent base load (about 450 W at night) by switching circuit breakers one by one,
+without the batteries covering or absorbing the change. Card "Sicherungstest" on the control page, tab "Akkus" (admins only);
+`GET`/`POST`/`DELETE /api/joint-battery/circuit-test`, markers via `POST /api/joint-battery/circuit-test/markers`.
+
+- Needs live joint control (`jointBattery.executionEnabled=true`, `victron.dryRun=false`) and no running manual charge; a
+  manual charge cannot start during the test. Duration 5 to 180 minutes (default 60).
+- While it runs, every execution tick commands Victron 0 W and E3/DC idle (the same neutral state as before a direction
+  change). The live limiter returns 0/0 for this command: **no PV storage and no feed-in stop**, unlike "Halten". It is
+  meant for the evening or night; PV surplus during a daytime test goes to the grid. Freshness and limit checks still
+  apply, so a hold without current measurements stops the tick as usual. The hold is logged as decision
+  `JointBattery.Active` with reason "Sicherungstest: ...".
+- It ends after its duration, by "Test beenden", or when joint control is switched off or set to dry run; the plan takes
+  over in the same tick. The end and its reason are logged as operational event `JointBatteryCircuitTest`. The state lives
+  in the internal settings `jointBattery.circuitTest.*` (end time, markers as JSON), which the settings API refuses. A
+  restart neither extends nor ends a test.
+- Markers (up to 100, text up to 60 characters, only during a test): for each marker the server takes the median of the
+  stored house consumption 45 to 15 s before and 15 to 45 s after the marker. The operator sets the marker and switches
+  within about 10 s, in either order. With fewer than 10 samples in a window (gap in the live samples) no value is shown.
+  The result is shown as "misst ..." until 45 s after the marker.
+- Not covered: the heat pump keeps running on its own; its compressor steps overlay the circuit steps. A software switch
+  for it is not built (see `docs/30-operations/weishaupt-warmwasser.md`, "Operating mode registers").
 
 ### Anzeige, Verbrauchsmodell und Geheimnisse
 

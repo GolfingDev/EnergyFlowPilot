@@ -60,6 +60,34 @@ public static class JointBatteryEndpoints
             return TypedResults.Ok(await manualCharge.GetStatusAsync(cancellationToken));
         }).WithTags("JointBattery");
 
+        // Circuit test: both batteries at 0 W while the operator switches circuit breakers (writes need the admin role).
+        endpoints.MapGet("/api/joint-battery/circuit-test", async (JointCircuitTestService circuitTest, CancellationToken cancellationToken) =>
+            TypedResults.Ok(await circuitTest.GetStatusAsync(cancellationToken))).WithTags("JointBattery");
+
+        endpoints.MapPost("/api/joint-battery/circuit-test", async Task<Results<Ok<JointCircuitTestDto>, Conflict<JointBatteryMessageDto>>> (
+            JointCircuitTestRequestDto request, JointCircuitTestService circuitTest, CancellationToken cancellationToken) =>
+        {
+            var rejection = await circuitTest.TryStartAsync(request, cancellationToken);
+            return rejection is null
+                ? TypedResults.Ok(await circuitTest.GetStatusAsync(cancellationToken))
+                : TypedResults.Conflict(new JointBatteryMessageDto(rejection));
+        }).WithTags("JointBattery");
+
+        endpoints.MapDelete("/api/joint-battery/circuit-test", async (JointCircuitTestService circuitTest, CancellationToken cancellationToken) =>
+        {
+            await circuitTest.StopAsync(cancellationToken);
+            return TypedResults.Ok(await circuitTest.GetStatusAsync(cancellationToken));
+        }).WithTags("JointBattery");
+
+        endpoints.MapPost("/api/joint-battery/circuit-test/markers", async Task<Results<Ok<JointCircuitTestDto>, Conflict<JointBatteryMessageDto>>> (
+            JointCircuitTestMarkerRequestDto request, JointCircuitTestService circuitTest, CancellationToken cancellationToken) =>
+        {
+            var rejection = await circuitTest.TryAddMarkerAsync(request, cancellationToken);
+            return rejection is null
+                ? TypedResults.Ok(await circuitTest.GetStatusAsync(cancellationToken))
+                : TypedResults.Conflict(new JointBatteryMessageDto(rejection));
+        }).WithTags("JointBattery");
+
         // Manual confirmation for a release the controller cannot complete itself (device permanently unreachable).
         endpoints.MapPost("/api/joint-battery/recovery/confirm", async Task<Results<Ok<JointBatteryMessageDto>, Conflict<JointBatteryMessageDto>>> (
             JointBatteryRecoveryOverride recovery, CancellationToken cancellationToken) =>

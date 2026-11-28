@@ -41,6 +41,10 @@ public static class JointBatteryLiveLimiter
             throw new InvalidOperationException("Bestaetigte Anschluss- und Phasengrenzen fehlen.");
         if (Math.Sign(desired.VictronWatts) * Math.Sign(desired.E3dcWatts) < 0)
             throw new InvalidOperationException("Gegenlaeufige Akku-Sollwerte sind unzulaessig.");
+        // The circuit test needs both batteries at rest, so none of the live corrections below may start them. The
+        // freshness and limit checks above still apply: a hold without current measurements fails closed as well.
+        if (desired.HoldsBothBatteries)
+            return desired with { VictronWatts = 0, E3dcWatts = 0, ChargeSource = null, FollowsDemand = false };
 
         // Site balance without both batteries ("base"): what the house and PV alone would exchange with the grid.
         var secondary = live.Batteries[1];

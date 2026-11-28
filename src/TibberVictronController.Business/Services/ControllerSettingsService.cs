@@ -57,6 +57,8 @@ public sealed class ControllerSettingsService : IControllerSettingsService
             throw new ArgumentException("Der Wiederherstellungsstatus wird ausschliesslich von der gemeinsamen Steuerung gesetzt.", nameof(key));
         if (definition.Key.StartsWith(ControllerSettingDefaults.JointManualChargePrefix, StringComparison.Ordinal))
             throw new ArgumentException("Die manuelle Ladung beider Akkus wird ueber das Dashboard gestartet und beendet.", nameof(key));
+        if (definition.Key.StartsWith(ControllerSettingDefaults.JointCircuitTestPrefix, StringComparison.Ordinal))
+            throw new ArgumentException("Der Sicherungstest wird auf der Seite Steuerung gestartet und beendet.", nameof(key));
         if (definition.Key == ControllerSettingDefaults.CostSplitConfigKey)
             throw new ArgumentException("Der Verteilschluessel wird auf der Seite Stromkosten & Verbrauch gepflegt.", nameof(key));
         if (definition.Key == ControllerSettingDefaults.ElectricityTariffPeriodsKey)

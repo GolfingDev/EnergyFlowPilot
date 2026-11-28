@@ -157,6 +157,39 @@ Die Temperatur-/Haltezeitauswertung und die Steuerungslogik bleiben unveraendert
 - Quellen: https://www.weishaupt.de/uploads/tx_weishaupt_documents/documents/83149101.pdf
   und https://www.weishaupt.de/uploads/tx_weishaupt_documents/documents/83280801.pdf.
 
+## Operating mode registers (read-only check 2026-11-28)
+
+Question from the operator: can the controller switch the heat pump off for the circuit test? Nothing is written so far;
+only register 42103 is used for writing. Source of the register numbers and meanings: the community list `hpconst.py`
+(OStrama/weishaupt_modbus, main branch), not the manufacturer document (its register table could not be read). Read once
+from the Pi with FC03/FC04 only, 28.11.2026 about 18:00 local time, heating running:
+
+| Register | Community meaning | Read value |
+| --- | --- | --- |
+| 40001 (FC03) | Systembetriebsart: 0 Automatik, 1 Heizen, 2 Kuehlen, 3 Sommer, 4 Standby, 5 2.WEZ | 1 (Heizen) |
+| 41101 / 41301 | HK1 / HK3 Konfiguration (read-only in the list) | 3 / 2 |
+| 41102 | HK1 Anforderung Typ: 1 witterungsgefuehrt | 1 |
+| 41103 / 41303 | HK1 / HK3 Betriebsart: 0 Automatik, 1 Komfort, 2 Normal, 3 Absenk, 4 Standby | 0 / 0 |
+| 41104 / 41304 | HK1 / HK3 Pause/Party: 1-24 Pause 12 h down to 0.5 h, 25 Automatik, 26-49 Party 0.5 h up to 12 h | 25 / 25 |
+| 42101 | WW Konfiguration (list: 0 aus, 1 Umlenkventil, 2 Pumpe) | 8 (not in the list) |
+| 42102 | Warmwasser Push: 0 aus, 5-235 minutes | 0 |
+| 42103 / 42104 | Warmwasser Normal / Absenk (0.1 degC) | 42.5 / 39.0 degC |
+| 43101 | WP Konfiguration: 4 Heizen, Warmwasser | 4 |
+| 30006 / 33101 (FC04) | Betriebsanzeige System / Betrieb WP | 19 / 19 |
+| 33103 (FC04) | Leistungsanforderung (%) | 37 |
+
+All values are plausible for the configuration (two heating circuits, heating and hot water, automatic mode), so the
+register numbers of the list fit this device. Writing any of them has not been tried.
+
+Status codes of register 33101 according to the same list (values seen on this device since October): 0 Undefiniert,
+8 Abtauen, 15 Standzeit, 19 Heizbetrieb, 20 Warmwasserbetrieb, 21 Legionellenschutz, 33 Einsatzgrenze, 35 Absenk,
+36 Bereitschaft, 43 Oelrueckfuehrung. Register 30006 uses a different text for 35 (Absenkbetrieb) and 36 (Vorlauf
+regenerativ).
+
+Options for a later decision by the operator: the pause registers 41104/41304 end by themselves in the device after the
+chosen time (safest if a reset write is lost), but hot water may still start the compressor; 40001 = 4 (Standby) stops
+the whole system and must be written back. Each needs its own write test at the device.
+
 ## Stündlicher Stromverbrauch und Zeitraumvergleich
 
 Die Heizungsseite zeigt den Stromverbrauch der gesamten Wärmepumpe für 24 Stunden,

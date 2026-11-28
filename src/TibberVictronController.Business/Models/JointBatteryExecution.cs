@@ -13,6 +13,12 @@ public sealed record JointBatteryCommand(int VictronWatts, int E3dcWatts, Batter
     /// the measured house demand and each battery's own limits. A battery with 0 W stays at 0 W.
     /// </summary>
     public bool FollowsDemand { get; init; }
+
+    /// <summary>
+    /// Circuit test: both batteries stay at 0 W whatever the site does (no PV storage, no feed-in stop), so every
+    /// load step the operator causes shows in full on the grid meter and in the house consumption.
+    /// </summary>
+    public bool HoldsBothBatteries { get; init; }
 }
 public sealed record JointBatteryExecutionSnapshot(string Status, string Message, DateTimeOffset UpdatedAtUtc,
     bool OwnsControl, int VictronTargetWatts = 0, int E3dcTargetWatts = 0,
@@ -40,6 +46,9 @@ public sealed class JointBatteryExecutionState
 
     /// <summary>Outcome of the last finished manual charge, shown on the dashboard until the next one starts.</summary>
     public string? ManualChargeResult { get; set; }
+
+    /// <summary>Outcome of the last finished circuit test, shown on the control page until the next one starts.</summary>
+    public string? CircuitTestResult { get; set; }
 
     private JointBatterySlot? committedSlot;
     /// <summary>Basic action fixed for its quarter hour; fresh plans may update watts and battery allocation within that action.</summary>

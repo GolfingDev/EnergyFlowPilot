@@ -82,6 +82,7 @@ public static class ControllerServiceCollectionExtensions
         services.AddSingleton<JointBatteryExecutionState>();
         services.AddScoped<JointBatteryRecoveryOverride>();
         services.AddScoped<JointManualChargeService>();
+        services.AddScoped<JointCircuitTestService>();
         services.AddSingleton<SystemdJointBatteryWatchdog>();
         services.AddSingleton<IJointBatteryWatchdog>(sp => sp.GetRequiredService<SystemdJointBatteryWatchdog>());
         services.AddHostedService<JointBatteryExecutionBackgroundService>();
