@@ -188,6 +188,8 @@ with the controller's client credentials) and wrote it into the database on the 
   duration covers), in proportion to their consumption above the window's lower quartile, at most the house
   consumption and 2.75 kWh per quarter hour. 1,944 kWh in 2,090 quarter hours (January to October), 17.9 kWh found no
   room. Undo: set `EvCoveredSeconds = 0`, `EvChargingKwh = NULL` for the quarter hours before 2026-11-01 09:00 UTC.
+  2025 (exports September to December, imported 2026-11-28 the same way): 24 sessions at the site, 712.7 kWh in 721
+  quarter hours, 0.3 kWh found no room.
 - **No price before 2026-05-05:** the cost report shows partial cost there; the cost split uses the fallback price.
 - **Undo:** delete `EnergyQuarterHours` rows with `GridSource = 'HagerImport'`, reset the balance group of the rows
   before 2026-10-25 15:00 UTC (coverage 0, values NULL) and delete `HeatPumpEnergyHours` before 2026-10-20 16:00 UTC.
