@@ -150,6 +150,10 @@ with the controller's client credentials) and wrote it into the database on the 
   discharge, coverage 900 s. No wallbox values: car charging before 2026-10-25 is part of the household rest.
 - **Check against the live measurement (1 to 26 November):** Hager grid import 1,366 kWh against 1,371 kWh measured,
   PV 347 against 348 kWh, export 10.8 against 10 kWh, house consumption 1,699 (balance formula) against 1,687 kWh.
+- **2025 (imported 2026-11-28, same rules, script `import_year.py`):** all 35,040 quarter hours of 2025 (none existed),
+  house consumption 18,893 kWh. No prices, heat pump or wallbox values exist for 2025: the split prices 2025 with the
+  fallback price and counts heat pump and car in the household rest. The battery ledger of the split now starts on
+  2025-01-01.
 - **HeatPumpEnergyHours before 2026-10-20 16:00 UTC:** the year counter at the first reading of the first measured hour
   (5,723 kWh) is exactly the consumption since 1 January; it was spread over the 7,023 hours in proportion to the
   imported house consumption. Year total exact (6,691 kWh on 2026-11-26), monthly values before 20 October estimated.
