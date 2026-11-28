@@ -84,7 +84,7 @@ public sealed class EvChargePlanService(
     private async Task<(IReadOnlyList<EvChargeSlotInput> Slots, string Source)> SlotsAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (joint.Current.Plan is { } plan && now - plan.CalculatedAtUtc <= JointPlanMaximumAge && plan.Slots.Count > 0)
-            return (plan.Slots.Select(slot => ToCarSlot(slot, carLoad.KwhFor(slot.TimeSlot.StartsAtUtc))).ToArray(), "Akkuplan");
+            return (ToCarSlots(plan, carLoad.KwhFor, services.GetService<IEvChargerStatusSource>()?.Current.PowerWatts ?? 0), "Akkuplan");
 
         var start = JointPlanInputFallback.QuarterStart(now);
         IReadOnlyList<TibberPriceForecastSlot> prices;
@@ -100,6 +100,20 @@ public sealed class EvChargePlanService(
         return (prices.Select(price => new EvChargeSlotInput(price.TimeSlot.StartsAtUtc, price.TimeSlot.EndsAtUtc, (double)price.TotalPricePerKwh,
             price.IsEstimated, 0)).ToArray(), "Preisprognose");
     }
+
+    /// <summary>
+    /// The joint plan's slots as the car sees them. Its first slot is the quarter hour it was calculated in, and there
+    /// the consumption is the live net load (BatteryForecastService.ApplyCurrentNetLoad), which holds what the car
+    /// really draws, not what it was planned to draw. Adding the planned energy back there turned a car that did not
+    /// take its current (asleep, SuspendedEV) into phantom PV surplus: the running quarter hour became "PV only" and
+    /// the control paused it five minutes after it started (operator 2026-11-28). So that slot adds back the
+    /// wallbox's measured power instead.
+    /// </summary>
+    public static IReadOnlyList<EvChargeSlotInput> ToCarSlots(JointBatteryPlan plan, Func<DateTimeOffset, double> plannedCarKwh,
+        double liveCarWatts) =>
+        plan.Slots.Select((slot, index) => ToCarSlot(slot, index == 0
+            ? Math.Max(0, liveCarWatts) / 1000d * slot.TimeSlot.Duration.TotalHours
+            : plannedCarKwh(slot.TimeSlot.StartsAtUtc))).ToArray();
 
     /// <summary>
     /// Splits the PV of a joint plan slot for the car: what would be fed in (free surplus) and what the home batteries
