@@ -183,6 +183,9 @@ public sealed class OcppChargePointSession
     // One fixed id: a new limit replaces the previous one, and clearing removes exactly the controller's profile.
     public const int ControllerProfileId = 70001;
 
+    /// <summary>The Halo's charging cable; status, meter values and limits are about this connector.</summary>
+    public const int CarConnectorId = 1;
+
     /// <summary>
     /// Sets a TxDefaultProfile with a limit in amps that is valid only for the given time. Tried on connector 1 and,
     /// if the wallbox refuses, on connector 0 (some firmware accepts default profiles only there).
@@ -343,6 +346,16 @@ public sealed class OcppChargePointSession
         }
 
         var parsed = Enum.TryParse<EvConnectorStatus>(status, ignoreCase: true, out var value) ? value : EvConnectorStatus.Unknown;
+        if (connectorId != CarConnectorId)
+        {
+            // The Halo reports a second connector (its household socket) as Unavailable after every reconnect. Taken
+            // as the car's status it hid SuspendedEV for minutes (2026-11-28); the car charges on connector 1 only,
+            // where the limits go and all charging sessions so far started.
+            context.Logger.LogInformation("Wallbox {ChargePointId}: Anschluss {ConnectorId} meldet {Status}{Error} (nicht der Ladeanschluss, nicht übernommen).",
+                context.ChargePointId, connectorId, status, error is null ? string.Empty : $" ({error})");
+            return;
+        }
+
         // Status changes are the first thing to look at when the page and the car disagree (plugged in or not).
         if (parsed != loggedStatus)
         {

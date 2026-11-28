@@ -51,6 +51,17 @@ public sealed class OcppChargePointSessionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task OtherConnectorDoesNotOverwriteTheCarStatus()
+    {
+        // After a reconnect the Halo reports connector 1 and then its household socket (2026-11-28).
+        await CallAsync("StatusNotification", """{"connectorId":1,"errorCode":"NoError","status":"SuspendedEV"}""");
+        await CallAsync("StatusNotification", """{"connectorId":2,"errorCode":"NoError","status":"Unavailable"}""");
+
+        Assert.Equal(EvConnectorStatus.SuspendedEv, store.Current.ConnectorStatus);
+        Assert.True(store.Current.IsVehiclePlugged);
+    }
+
+    [Fact]
     public async Task TransactionTracksMeterValuesAndPersistsTheSession()
     {
         await CallAsync("StatusNotification", """{"connectorId":1,"errorCode":"NoError","status":"Charging"}""");
