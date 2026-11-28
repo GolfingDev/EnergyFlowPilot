@@ -22,6 +22,9 @@ interface CircuitTestDto {
   houseMeasuredAtUtc: string | null;
   markers: CircuitTestMarkerDto[];
   lastResult: string | null;
+  heatingPausePending: boolean;
+  pausedHeatingCircuits: number[];
+  heatingMessage: string | null;
 }
 
 const props = withDefaults(defineProps<{ canControl?: boolean }>(), { canControl: false });
@@ -29,6 +32,7 @@ const props = withDefaults(defineProps<{ canControl?: boolean }>(), { canControl
 const url = '/api/joint-battery/circuit-test';
 const status = ref<CircuitTestDto | null>(null);
 const durationMinutes = ref(60);
+const pauseHeating = ref(false);
 const label = ref('');
 const busy = ref(false);
 const error = ref<string | null>(null);
@@ -46,6 +50,13 @@ const remaining = computed(() => {
   const seconds = Math.max(0, Math.round((Date.parse(status.value.endsAtUtc) - now.value) / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} min`;
 });
+const heatingText = computed(() => {
+  const value = status.value;
+  if (!value) return '';
+  if (value.heatingPausePending) return 'Heizkreis-Pause wird gesetzt …';
+  if (value.pausedHeatingCircuits.length) return `Heizkreis ${value.pausedHeatingCircuits.join(' und ')} pausiert${value.isActive ? '' : ', wird zurückgesetzt …'}`;
+  return value.heatingMessage ?? '';
+});
 const markers = computed(() => [...(status.value?.markers ?? [])].reverse());
 
 async function load(): Promise<void> {
@@ -60,7 +71,8 @@ async function load(): Promise<void> {
 // Fast while a test runs (house power and pending steps change by the second), slow otherwise.
 function schedule(): void {
   window.clearTimeout(timer);
-  timer = window.setTimeout(() => void load(), status.value?.isActive || status.value?.markers.some(m => m.pending) ? 3000 : 30000);
+  const busyServer = status.value?.isActive || status.value?.markers.some(m => m.pending) || status.value?.pausedHeatingCircuits.length;
+  timer = window.setTimeout(() => void load(), busyServer ? 3000 : 30000);
 }
 
 async function act(action: () => Promise<CircuitTestDto | null>): Promise<void> {
@@ -78,8 +90,9 @@ async function act(action: () => Promise<CircuitTestDto | null>): Promise<void> 
 }
 
 function start(): void {
-  if (!window.confirm(`Sicherungstest starten? Beide Akkus werden ${durationMinutes.value} Minuten auf 0 W gehalten; das Haus bezieht seinen Strom so lange komplett aus dem Netz.`)) return;
-  void act(() => sendJson<CircuitTestDto>('POST', url, { durationMinutes: durationMinutes.value }, 'Sicherungstest wurde nicht gestartet'));
+  const heating = pauseHeating.value ? ' Die Heizkreise der Wärmepumpe werden für diese Zeit pausiert.' : '';
+  if (!window.confirm(`Sicherungstest starten? Beide Akkus werden ${durationMinutes.value} Minuten auf 0 W gehalten; das Haus bezieht seinen Strom so lange komplett aus dem Netz.${heating}`)) return;
+  void act(() => sendJson<CircuitTestDto>('POST', url, { durationMinutes: durationMinutes.value, pauseHeating: pauseHeating.value }, 'Sicherungstest wurde nicht gestartet'));
 }
 const stop = () => act(() => sendJson<CircuitTestDto>('DELETE', url, undefined, 'Sicherungstest konnte nicht beendet werden'));
 async function mark(): Promise<void> {
@@ -115,7 +128,7 @@ onUnmounted(() => { window.clearTimeout(timer); window.clearInterval(clock); });
       </div>
       <p class="text-caption">
         Ablauf: Markierung setzen, innerhalb von 10 Sekunden schalten, dann eine Minute warten. Die Wärmepumpe sollte dabei
-        stehen; der Verdichter läuft sonst unabhängig mit.
+        stehen; der Verdichter läuft sonst unabhängig mit (auch während einer Heizkreis-Pause, wenn Warmwasser nachheizt).
       </p>
       <div v-if="props.canControl" class="d-flex flex-wrap ga-2 align-center mt-2">
         <v-text-field v-model="label" label="Markierung" placeholder="z. B. F3 Küche aus" maxlength="60" density="compact" hide-details
@@ -128,9 +141,12 @@ onUnmounted(() => { window.clearTimeout(timer); window.clearInterval(clock); });
       <p v-if="status?.lastResult" class="text-caption">{{ status.lastResult }}</p>
       <div v-if="props.canControl" class="d-flex flex-wrap ga-2 align-center mt-2">
         <v-select v-model="durationMinutes" :items="durations" label="Dauer" density="compact" hide-details style="max-width: 11rem" />
+        <v-checkbox v-model="pauseHeating" label="Heizkreise der Wärmepumpe pausieren" density="compact" hide-details />
         <v-btn size="small" color="primary" variant="flat" :loading="busy" @click="start">Sicherungstest starten</v-btn>
       </div>
     </template>
+
+    <p v-if="heatingText" class="text-caption mt-2" role="status"><v-icon icon="mdi-heat-pump-outline" size="16" /> {{ heatingText }}</p>
 
     <table v-if="markers.length" class="circuit-table">
       <thead><tr><th>Zeit</th><th>Markierung</th><th>Vorher</th><th>Nachher</th><th>Stufe</th></tr></thead>

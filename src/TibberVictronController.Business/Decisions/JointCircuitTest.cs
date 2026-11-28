@@ -1,3 +1,4 @@
+using TibberVictronController.Business.Abstractions;
 using TibberVictronController.Business.Models;
 
 namespace TibberVictronController.Business.Decisions;
@@ -51,6 +52,30 @@ public static class JointCircuitTest
         var after = Median(list.Where(s => s.AtUtc > markerUtc + Guard && s.AtUtc <= markerUtc + Guard + Window));
         return new(before, after, nowUtc < markerUtc + Guard + Window);
     }
+
+    /// <summary>Register value "Automatik" of a heating circuit's pause/party register.</summary>
+    public const ushort HeatingAutomatic = 25;
+
+    public static bool IsHeatingPause(ushort value) => value is >= 1 and <= 24;
+
+    /// <summary>
+    /// Pause register value that covers the remaining test time, rounded up to the device's half-hour steps
+    /// (1 = 12 h ... 23 = 1 h, 24 = 0.5 h). The device ends the pause by itself, so a lost reset write costs at most
+    /// half an hour beyond the test.
+    /// </summary>
+    public static ushort HeatingPauseValue(TimeSpan remaining)
+    {
+        var halfHours = (int)Math.Clamp(Math.Ceiling(remaining.TotalMinutes / 30), 1, 24);
+        return (ushort)(HeatingAutomatic - halfHours);
+    }
+
+    /// <summary>Only circuits in "Automatik" are paused; a pause or party the operator set at the device stays.</summary>
+    public static IReadOnlyList<int> CircuitsToPause(WeishauptHeatingPauseReading reading) =>
+        reading.Circuits.Where(c => c.Value == HeatingAutomatic).Select(c => c.Circuit).ToArray();
+
+    /// <summary>Circuits the test paused that are still in a pause; one the operator changed meanwhile stays as it is.</summary>
+    public static IReadOnlyList<int> CircuitsToResume(WeishauptHeatingPauseReading reading, IReadOnlyCollection<int> pausedByTest) =>
+        reading.Circuits.Where(c => pausedByTest.Contains(c.Circuit) && IsHeatingPause(c.Value)).Select(c => c.Circuit).ToArray();
 
     private static decimal? Median(IEnumerable<(DateTimeOffset AtUtc, decimal Watts)> window)
     {

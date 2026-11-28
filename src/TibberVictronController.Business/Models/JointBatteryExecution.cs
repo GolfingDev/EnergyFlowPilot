@@ -50,6 +50,9 @@ public sealed class JointBatteryExecutionState
     /// <summary>Outcome of the last finished circuit test, shown on the control page until the next one starts.</summary>
     public string? CircuitTestResult { get; set; }
 
+    /// <summary>Last outcome of pausing or resuming the heat pump's heating circuits for a circuit test.</summary>
+    public string? CircuitTestHeatingMessage { get; set; }
+
     private JointBatterySlot? committedSlot;
     /// <summary>Basic action fixed for its quarter hour; fresh plans may update watts and battery allocation within that action.</summary>
     public JointBatterySlot? CommittedSlot { get => Volatile.Read(ref committedSlot); set => Volatile.Write(ref committedSlot, value); }

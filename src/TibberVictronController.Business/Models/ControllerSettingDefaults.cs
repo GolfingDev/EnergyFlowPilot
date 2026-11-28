@@ -26,6 +26,12 @@ public static class ControllerSettingDefaults
     public const string JointCircuitTestPrefix = "jointBattery.circuitTest.";
     public const string JointCircuitTestEndsAtUtcKey = JointCircuitTestPrefix + "endsAtUtc";
     public const string JointCircuitTestMarkersKey = JointCircuitTestPrefix + "markers";
+    public const string JointCircuitTestPauseHeatingKey = JointCircuitTestPrefix + "pauseHeating";
+    // Heating circuits the test paused and has not resumed yet, e.g. "1,3"; "none" when nothing is pending.
+    public const string JointCircuitTestPausedCircuitsKey = JointCircuitTestPrefix + "pausedCircuits";
+    public const string JointCircuitTestNoPausedCircuits = "none";
+    // Device switch for the only heat pump write besides the hot water setpoint (default off, checked by the caller).
+    public const string WeishauptHeatingPauseEnabledKey = "weishauptHeatingPause.enabled";
     public const string JointBatteryPhase1LimitKey = "jointBattery.phase1MaximumImportWatts";
     public const string JointBatteryPhase2LimitKey = "jointBattery.phase2MaximumImportWatts";
     public const string JointBatteryPhase3LimitKey = "jointBattery.phase3MaximumImportWatts";
@@ -230,6 +236,9 @@ public static class ControllerSettingDefaults
         new(JointManualChargeBaselineKwhKey, JointManualChargeNoBaseline, ControllerSettingSensitivity.Normal),
         new(JointCircuitTestEndsAtUtcKey, "1970-01-01T00:00:00.0000000+00:00", ControllerSettingSensitivity.Normal),
         new(JointCircuitTestMarkersKey, "[]", ControllerSettingSensitivity.Normal),
+        new(JointCircuitTestPauseHeatingKey, "false", ControllerSettingSensitivity.Normal),
+        new(JointCircuitTestPausedCircuitsKey, JointCircuitTestNoPausedCircuits, ControllerSettingSensitivity.Normal),
+        new(WeishauptHeatingPauseEnabledKey, "false", ControllerSettingSensitivity.Normal),
         new(JointBatteryPhase1LimitKey, "0", ControllerSettingSensitivity.Normal),
         new(JointBatteryPhase2LimitKey, "0", ControllerSettingSensitivity.Normal),
         new(JointBatteryPhase3LimitKey, "0", ControllerSettingSensitivity.Normal),

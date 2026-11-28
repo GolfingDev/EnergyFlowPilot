@@ -32,12 +32,34 @@ public sealed class JointCircuitTestStore(IControllerSettingStore settings, IUtc
         catch (JsonException) { return []; }
     }
 
-    public async Task StartAsync(DateTimeOffset endsAtUtc, CancellationToken token)
+    public async Task StartAsync(DateTimeOffset endsAtUtc, CancellationToken token, bool pauseHeating = false)
     {
-        // Markers first: markers of an earlier test must never appear in the new one.
+        // Markers and the pause request first: neither may carry over from an earlier test into the new one.
         await SaveMarkersAsync([], token);
+        await SavePauseHeatingAsync(pauseHeating, token);
         await SaveAsync(ControllerSettingDefaults.JointCircuitTestEndsAtUtcKey, endsAtUtc.ToString("O", CultureInfo.InvariantCulture), token);
     }
+
+    /// <summary>The operator asked to pause the heating circuits for this test and it has not been carried out yet.</summary>
+    public async Task<bool> ReadPauseHeatingAsync(CancellationToken token) =>
+        bool.TryParse((await settings.GetSettingAsync(ControllerSettingDefaults.JointCircuitTestPauseHeatingKey, token))?.Value, out var pause) && pause;
+
+    public Task SavePauseHeatingAsync(bool pause, CancellationToken token) =>
+        SaveAsync(ControllerSettingDefaults.JointCircuitTestPauseHeatingKey, pause ? "true" : "false", token);
+
+    /// <summary>Heating circuits this controller paused and has not resumed yet.</summary>
+    public async Task<IReadOnlyList<int>> ReadPausedCircuitsAsync(CancellationToken token)
+    {
+        var value = (await settings.GetSettingAsync(ControllerSettingDefaults.JointCircuitTestPausedCircuitsKey, token))?.Value;
+        if (string.IsNullOrWhiteSpace(value) || value == ControllerSettingDefaults.JointCircuitTestNoPausedCircuits) return [];
+        return value.Split(',').Select(p => int.TryParse(p, NumberStyles.Integer, CultureInfo.InvariantCulture, out var c) ? c : 0)
+            .Where(c => c is >= 1 and <= 3).Distinct().ToArray();
+    }
+
+    public Task SavePausedCircuitsAsync(IReadOnlyCollection<int> circuits, CancellationToken token) =>
+        SaveAsync(ControllerSettingDefaults.JointCircuitTestPausedCircuitsKey, circuits.Count == 0
+            ? ControllerSettingDefaults.JointCircuitTestNoPausedCircuits
+            : string.Join(',', circuits.Order().Select(c => c.ToString(CultureInfo.InvariantCulture))), token);
 
     /// <summary>Ends the test; the markers stay readable until the next test starts.</summary>
     public Task StopAsync(CancellationToken token) =>

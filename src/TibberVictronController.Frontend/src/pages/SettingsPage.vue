@@ -204,6 +204,7 @@ const fieldDefinitions: FieldDefinition[] = [
   { key: 'weishauptBiblockModbus.pollingIntervalSeconds', section: 'sources', subgroup: 'Weishaupt Biblock', category: 'normal' },
   { key: 'weishauptBiblockModbus.sampleRetentionDays', section: 'sources', subgroup: 'Weishaupt Biblock', category: 'normal' },
   { key: 'weishauptHotWater.enabled', section: 'heating', subgroup: 'Weishaupt Warmwasser', category: 'critical' },
+  { key: 'weishauptHeatingPause.enabled', section: 'heating', subgroup: 'Weishaupt Heizkreise', category: 'critical' },
   { key: 'weishauptHotWater.minimumPriceAdvantagePerKwh', section: 'heating', subgroup: 'Weishaupt Warmwasser', category: 'important' },
   { key: 'weishauptHotWater.extraEnergyPercent', section: 'heating', subgroup: 'Weishaupt Warmwasser', category: 'important' },
   { key: 'weishauptHotWater.demandHourLocal', section: 'heating', subgroup: 'Weishaupt Warmwasser', category: 'important' },

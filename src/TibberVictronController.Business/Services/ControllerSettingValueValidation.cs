@@ -20,6 +20,8 @@ internal static class ControllerSettingValueValidation
                 or ControllerSettingDefaults.E3dcRespectReportedLimitsKey &&
             !bool.TryParse(value, out _))
             throw new ArgumentException("Der Schalter fuer lokalen E3/DC-Zugriff oder gemeinsame Vorschau muss true oder false sein.");
+        if (key == ControllerSettingDefaults.WeishauptHeatingPauseEnabledKey && !bool.TryParse(value, out _))
+            throw new ArgumentException("Der Schalter fuer die Heizkreis-Pause muss true oder false sein.");
         if (key == ControllerSettingDefaults.DecisionLogCleanupEnabledKey && !bool.TryParse(value, out _))
             throw new ArgumentException("Der Schalter fuer das Aufraeumen des Entscheidungslogs muss true oder false sein.");
         if (key == ControllerSettingDefaults.OperationsAlertsEnabledKey && !bool.TryParse(value, out _))

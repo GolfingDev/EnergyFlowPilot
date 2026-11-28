@@ -140,6 +140,124 @@ public sealed class JointCircuitTestTests
         Assert.Equal(-180, measured.StepWatts);
     }
 
+    [Fact]
+    public async Task HeatingPauseNeedsItsSwitchAtStartAndWaitsForAPendingResume()
+    {
+        var (settings, clock) = await ReadyAsync();
+        var service = new JointCircuitTestService(settings, clock, new JointBatteryExecutionState(), new Samples());
+        Assert.Contains("nicht freigegeben", await service.TryStartAsync(new(60, true), CancellationToken.None));
+
+        await AllowHeatingPauseAsync(settings);
+        await new JointCircuitTestStore(settings, clock).SavePausedCircuitsAsync([1], CancellationToken.None);
+        Assert.Contains("noch aufgehoben", await service.TryStartAsync(new(60, true), CancellationToken.None));
+
+        await new JointCircuitTestStore(settings, clock).SavePausedCircuitsAsync([], CancellationToken.None);
+        Assert.Null(await service.TryStartAsync(new(60, true), CancellationToken.None));
+        Assert.True((await service.GetStatusAsync(CancellationToken.None)).HeatingPausePending);
+    }
+
+    [Fact]
+    public async Task HeatingPauseIsWrittenOnceForAutomaticCircuitsAndResumedAfterTheTest()
+    {
+        var (settings, clock) = await ReadyAsync();
+        await AllowHeatingPauseAsync(settings);
+        var store = new JointCircuitTestStore(settings, clock);
+        await store.StartAsync(Start.AddMinutes(60), CancellationToken.None, pauseHeating: true);
+        // Circuit 3 runs a party the operator started at the device: it must stay untouched.
+        var heating = new HeatingPause(new() { [1] = 25, [3] = 30 });
+        var (worker, state, events) = HeatingWorker(settings, clock, heating);
+
+        await worker.TickAsync(CancellationToken.None);
+        await worker.TickAsync(CancellationToken.None);
+
+        Assert.Equal(["1=23"], heating.Writes);
+        Assert.Equal([1], await store.ReadPausedCircuitsAsync(CancellationToken.None));
+        Assert.False(await store.ReadPauseHeatingAsync(CancellationToken.None));
+        Assert.Contains("pausiert", state.CircuitTestHeatingMessage);
+
+        // Test ends; the pause switch is turned off meanwhile, which must not prevent the resume.
+        await settings.SaveSettingAsync(new(ControllerSettingDefaults.WeishauptHeatingPauseEnabledKey, "false", ControllerSettingSensitivity.Normal, Start));
+        await store.StopAsync(CancellationToken.None);
+        await worker.TickAsync(CancellationToken.None);
+
+        Assert.Equal(["1=23", "1=25"], heating.Writes);
+        Assert.Empty(await store.ReadPausedCircuitsAsync(CancellationToken.None));
+        Assert.Contains("Automatik", state.CircuitTestHeatingMessage);
+        Assert.Equal(2, events.Saved.Count(e => e.Category == "JointBatteryCircuitTestHeating"));
+    }
+
+    [Fact]
+    public async Task HeatingPauseIsNotWrittenWithoutTheDeviceSwitch()
+    {
+        var (settings, clock) = await ReadyAsync();
+        var store = new JointCircuitTestStore(settings, clock);
+        // Requested while allowed, switched off before the pause service carries it out.
+        await store.StartAsync(Start.AddMinutes(60), CancellationToken.None, pauseHeating: true);
+        var heating = new HeatingPause(new() { [1] = 25 });
+        var (worker, state, _) = HeatingWorker(settings, clock, heating);
+
+        await worker.TickAsync(CancellationToken.None);
+
+        Assert.Empty(heating.Writes);
+        Assert.Equal(0, heating.Reads);
+        Assert.False(await store.ReadPauseHeatingAsync(CancellationToken.None));
+        Assert.Contains("nicht freigegeben", state.CircuitTestHeatingMessage);
+    }
+
+    [Fact]
+    public async Task FailedResumeIsRetriedAndFinallyGivenUp()
+    {
+        var (settings, clock) = await ReadyAsync();
+        var store = new JointCircuitTestStore(settings, clock);
+        await store.SavePausedCircuitsAsync([1], CancellationToken.None);
+        var heating = new HeatingPause(new() { [1] = 23 }) { FailReads = true };
+        var (worker, state, events) = HeatingWorker(settings, clock, heating);
+
+        for (var i = 0; i < 29; i++) await worker.TickAsync(CancellationToken.None);
+        Assert.Equal([1], await store.ReadPausedCircuitsAsync(CancellationToken.None));
+        await worker.TickAsync(CancellationToken.None);
+
+        Assert.Empty(await store.ReadPausedCircuitsAsync(CancellationToken.None));
+        Assert.Contains("beendet sie spaetestens", state.CircuitTestHeatingMessage);
+        Assert.Contains(events.Saved, e => e.Category == "JointBatteryCircuitTestHeating" && e.Severity == "Error");
+    }
+
+    private static async Task AllowHeatingPauseAsync(Settings settings)
+    {
+        await settings.SaveSettingAsync(new(ControllerSettingDefaults.WeishauptHeatingPauseEnabledKey, "true", ControllerSettingSensitivity.Normal, Start));
+        await settings.SaveSettingAsync(new(ControllerSettingDefaults.WeishauptBiblockModbusEnabledKey, "true", ControllerSettingSensitivity.Normal, Start));
+    }
+
+    private static (JointCircuitTestHeatingPauseBackgroundService, JointBatteryExecutionState, Events) HeatingWorker(Settings settings, Clock clock,
+        HeatingPause heating)
+    {
+        var state = new JointBatteryExecutionState();
+        var events = new Events();
+        var services = new ServiceCollection().AddSingleton<IControllerSettingStore>(settings).AddSingleton<IUtcClock>(clock)
+            .AddSingleton<IOperationalEventRepository>(events).AddSingleton<IWeishauptHeatingPauseControl>(heating).BuildServiceProvider();
+        return (new JointCircuitTestHeatingPauseBackgroundService(services.GetRequiredService<IServiceScopeFactory>(), state,
+            NullLogger<JointCircuitTestHeatingPauseBackgroundService>.Instance), state, events);
+    }
+
+    private sealed class HeatingPause(Dictionary<int, ushort> registers) : IWeishauptHeatingPauseControl
+    {
+        internal List<string> Writes { get; } = [];
+        internal int Reads { get; private set; }
+        internal bool FailReads { get; init; }
+        public Task<WeishauptHeatingPauseReading> ReadAsync(CancellationToken cancellationToken)
+        {
+            Reads++;
+            if (FailReads) throw new IOException("Simulierter Verbindungsabbruch");
+            return Task.FromResult(new WeishauptHeatingPauseReading("wbb", registers.Select(r => new WeishauptHeatingCircuitPause(r.Key, r.Value)).ToArray()));
+        }
+        public Task SetAsync(WeishauptHeatingPauseReading expected, int circuit, ushort value, CancellationToken cancellationToken)
+        {
+            Writes.Add($"{circuit}={value}");
+            registers[circuit] = value;
+            return Task.CompletedTask;
+        }
+    }
+
     private static async Task<(Settings, Clock)> ReadyAsync()
     {
         var settings = new Settings();

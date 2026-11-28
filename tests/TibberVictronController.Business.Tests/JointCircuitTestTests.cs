@@ -43,6 +43,28 @@ public sealed class JointCircuitTestTests
         Assert.Null(step.StepWatts);
     }
 
+    [Theory]
+    [InlineData(60, 23)]   // 1.0 h
+    [InlineData(61, 22)]   // rounded up to 1.5 h
+    [InlineData(5, 24)]    // shortest pause 0.5 h
+    [InlineData(180, 19)]  // 3.0 h
+    [InlineData(900, 1)]   // never longer than the device's 12 h
+    public void HeatingPauseCoversTheRemainingTestInHalfHourSteps(int minutes, int expected) =>
+        Assert.Equal(expected, JointCircuitTest.HeatingPauseValue(TimeSpan.FromMinutes(minutes)));
+
+    [Fact]
+    public void OnlyAutomaticCircuitsArePausedAndOnlyStillPausedOnesResumed()
+    {
+        var reading = new TibberVictronController.Business.Abstractions.WeishauptHeatingPauseReading("wbb", [new(1, 25), new(3, 30)]);
+        Assert.Equal([1], JointCircuitTest.CircuitsToPause(reading));
+
+        var later = new TibberVictronController.Business.Abstractions.WeishauptHeatingPauseReading("wbb", [new(1, 23), new(3, 25)]);
+        // Circuit 3 is already back on Automatik (device or operator): nothing to write there.
+        Assert.Equal([1], JointCircuitTest.CircuitsToResume(later, [1, 3]));
+        // A party the operator started meanwhile is not a pause and stays.
+        Assert.Empty(JointCircuitTest.CircuitsToResume(new("wbb", [new(1, 30)]), [1]));
+    }
+
     [Fact]
     public void HoldCommandIsShortLivedAndMarkedAsHold()
     {

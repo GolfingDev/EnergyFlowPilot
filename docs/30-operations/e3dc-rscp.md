@@ -244,8 +244,9 @@ without the batteries covering or absorbing the change. Card "Sicherungstest" on
   stored house consumption 45 to 15 s before and 15 to 45 s after the marker. The operator sets the marker and switches
   within about 10 s, in either order. With fewer than 10 samples in a window (gap in the live samples) no value is shown.
   The result is shown as "misst ..." until 45 s after the marker.
-- Not covered: the heat pump keeps running on its own; its compressor steps overlay the circuit steps. A software switch
-  for it is not built (see `docs/30-operations/weishaupt-warmwasser.md`, "Operating mode registers").
+- Heat pump (operator decision 2026-11-28): the card offers "Heizkreise der Waermepumpe pausieren". This writes the
+  heating circuits' pause registers (`docs/30-operations/weishaupt-warmwasser.md`, "Heating pause for the circuit test");
+  hot water can still start the compressor.
 
 ### Anzeige, Verbrauchsmodell und Geheimnisse
 

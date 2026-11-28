@@ -4,14 +4,21 @@ using TibberVictronController.Business.Models;
 
 namespace TibberVictronController.Api.JointBattery;
 
-public sealed record JointCircuitTestRequestDto(int? DurationMinutes);
+public sealed record JointCircuitTestRequestDto(int? DurationMinutes, bool? PauseHeating = null);
 public sealed record JointCircuitTestMarkerRequestDto(string? Label);
 public sealed record JointCircuitTestMarkerDto(DateTimeOffset AtUtc, string Label, decimal? BeforeWatts, decimal? AfterWatts,
     decimal? StepWatts, bool Pending);
 /// <param name="BatteriesAtRest">Execution confirms the hold and both batteries measure at most 100 W.</param>
 public sealed record JointCircuitTestDto(bool IsActive, DateTimeOffset? EndsAtUtc, bool BatteriesAtRest, int VictronMeasuredWatts,
     int E3dcMeasuredWatts, string ExecutionMessage, decimal? HouseWatts, DateTimeOffset? HouseMeasuredAtUtc,
-    IReadOnlyList<JointCircuitTestMarkerDto> Markers, string? LastResult);
+    IReadOnlyList<JointCircuitTestMarkerDto> Markers, string? LastResult)
+{
+    /// <summary>Pausing the heating circuits was requested for this test and is not carried out yet.</summary>
+    public bool HeatingPausePending { get; init; }
+    /// <summary>Heating circuits the test paused and has not set back to "Automatik" yet.</summary>
+    public IReadOnlyList<int> PausedHeatingCircuits { get; init; } = [];
+    public string? HeatingMessage { get; init; }
+}
 
 /// <summary>Validates and reports circuit tests; the execution loop holds the batteries while one is active.</summary>
 public sealed class JointCircuitTestService(IControllerSettingStore settings, IUtcClock clock, JointBatteryExecutionState state,
@@ -37,8 +44,19 @@ public sealed class JointCircuitTestService(IControllerSettingStore settings, IU
         if (minutes is < JointCircuitTest.MinimumDurationMinutes or > JointCircuitTest.MaximumDurationMinutes)
             return $"Die Dauer muss zwischen {JointCircuitTest.MinimumDurationMinutes} und {JointCircuitTest.MaximumDurationMinutes} Minuten liegen.";
 
+        var pauseHeating = request.PauseHeating == true;
+        if (pauseHeating)
+        {
+            // The device switch is checked here and again right before the write (heating pause service).
+            if (!await Flag(ControllerSettingDefaults.WeishauptHeatingPauseEnabledKey, false) || !await Flag(ControllerSettingDefaults.WeishauptBiblockModbusEnabledKey, false))
+                return "Die Heizkreis-Pause ist in den Einstellungen nicht freigegeben (Heizkreise im Sicherungstest pausieren, Weishaupt-Modbus).";
+            if ((await Store.ReadPausedCircuitsAsync(token)).Count > 0)
+                return "Die Heizkreis-Pause des letzten Tests wird noch aufgehoben; bitte kurz warten.";
+        }
+
         state.CircuitTestResult = null;
-        await Store.StartAsync(clock.UtcNow.AddMinutes(minutes), token);
+        state.CircuitTestHeatingMessage = null;
+        await Store.StartAsync(clock.UtcNow.AddMinutes(minutes), token, pauseHeating);
         return null;
     }
 
@@ -95,7 +113,12 @@ public sealed class JointCircuitTestService(IControllerSettingStore settings, IU
             execution.VictronTargetWatts == 0 && execution.E3dcTargetWatts == 0 &&
             Math.Abs(execution.VictronMeasuredWatts) <= 100 && Math.Abs(execution.E3dcMeasuredWatts) <= 100;
         return new(active, active ? endsAt : null, atRest, execution.VictronMeasuredWatts, execution.E3dcMeasuredWatts, execution.Message,
-            Round(latest?.HouseConsumptionWatts), latest?.MeasuredAtUtc, markerDtos, active ? null : state.CircuitTestResult);
+            Round(latest?.HouseConsumptionWatts), latest?.MeasuredAtUtc, markerDtos, active ? null : state.CircuitTestResult)
+        {
+            HeatingPausePending = active && await Store.ReadPauseHeatingAsync(token),
+            PausedHeatingCircuits = await Store.ReadPausedCircuitsAsync(token),
+            HeatingMessage = state.CircuitTestHeatingMessage
+        };
     }
 
     private async Task<bool> IsActiveAsync(CancellationToken token) => await Store.ReadEndAsync(token) is { } end && clock.UtcNow < end;

@@ -98,6 +98,8 @@ public static class ControllerServiceCollectionExtensions
         services.AddScoped<DatabaseWeishauptBiblockModbusSettingsProvider>();
         services.AddScoped<DatabaseWeishauptHotWaterSettingsProvider>();
         services.AddScoped<IWeishauptHotWaterControl, WeishauptHotWaterModbusControl>();
+        services.AddScoped<IWeishauptHeatingPauseControl, WeishauptHeatingPauseModbusControl>();
+        services.AddHostedService<JointCircuitTestHeatingPauseBackgroundService>();
         services.AddScoped<IWeishauptHotWaterStateStore, EfWeishauptHotWaterStateStore>();
         services.AddScoped<WeishauptHotWaterControlService>();
         services.AddScoped<WeishauptHotWaterReportService>();

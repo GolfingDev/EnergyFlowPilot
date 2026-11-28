@@ -186,9 +186,27 @@ Status codes of register 33101 according to the same list (values seen on this d
 36 Bereitschaft, 43 Oelrueckfuehrung. Register 30006 uses a different text for 35 (Absenkbetrieb) and 36 (Vorlauf
 regenerativ).
 
-Options for a later decision by the operator: the pause registers 41104/41304 end by themselves in the device after the
-chosen time (safest if a reset write is lost), but hot water may still start the compressor; 40001 = 4 (Standby) stops
-the whole system and must be written back. Each needs its own write test at the device.
+Options considered: the pause registers 41104/41304 end by themselves in the device after the chosen time (safest if a
+reset write is lost), but hot water may still start the compressor; 40001 = 4 (Standby) stops the whole system and must
+be written back. The operator chose the pause (2026-11-28); Standby is not built.
+
+### Heating pause for the circuit test (2026-11-28)
+
+- Device switch `weishauptHeatingPause.enabled` (default `false`, settings page "Heizung", group "Weishaupt Heizkreise")
+  and `weishauptBiblockModbus.enabled` must both be on. They are checked when the test starts and again right before
+  the write. Resetting to "Automatik" needs neither switch.
+- Adapter `WeishauptHeatingPauseModbusControl`: reads the configuration registers 41101/41201/41301 (0 = circuit not
+  configured; on this site circuits 1 and 3) and writes only the pause registers 41104/41204/41304 with FC06, each after
+  re-reading the expected value and with readback.
+- `JointCircuitTestHeatingPauseBackgroundService` (every 10 s, separate from the battery tick): when a test with the pause
+  option runs, it pauses every circuit that is in "Automatik" (value 25) for the remaining test time rounded up to half
+  hours (60 min = value 23 = 1.0 h). A circuit with the operator's own pause or party stays untouched. The request is
+  carried out once; a failed write is not repeated.
+- After the test (expiry, button, joint control off) it sets every circuit it paused that is still in a pause back to 25.
+  A failing reset is retried every 10 s for about five minutes; then the device ends the pause itself, at the latest
+  half an hour after the planned test end. Every outcome is logged as operational event `JointBatteryCircuitTestHeating`.
+- Not verified at the device: that writing the pause register really pauses the heating circuits, whether the register
+  counts down during the pause, and how the device behaves when the pause ends. The first test is done by the operator.
 
 ## Stündlicher Stromverbrauch und Zeitraumvergleich
 
