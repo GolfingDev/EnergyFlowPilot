@@ -58,7 +58,7 @@ public sealed class PartnerApiTests
         {
             GridCoveredSeconds = 900, GridImportKwh = 1, BalanceCoveredSeconds = 900, HouseConsumptionKwh = 1, PvProductionKwh = 0,
             PrimaryBatteryChargeKwh = 0, PrimaryBatteryDischargeKwh = 0, SupplementaryBatteryChargeKwh = 0, SupplementaryBatteryDischargeKwh = 0,
-            PricePerKwh = 0.333m, PriceCoveredSeconds = 900
+            PricePerKwh = 0.333m, PriceCoveredSeconds = 900, GridExportKwh = 2.5
         };
         var report = EnergyCostSplitCalculator.Calculate(new EnergyCostSplitInput([slot], [], [], config,
             [new TariffPeriod(new DateOnly(2026, 1, 1), "T", 31m, 0.09m)], 0.09m, berlin, from, from.AddDays(31),
@@ -73,6 +73,9 @@ public sealed class PartnerApiTests
         Assert.Equal(2, january.Parties.Count);
         // 60 % of 31.00 EUR base fee plus 60 % of 0.333 EUR energy.
         Assert.Equal(1860 + 20, january.Parties.Single(party => party.Name == "Oben").TotalCents);
+        // Sold energy at the feed-in compensation of the tariff period (9 ct): 2.5 kWh -> 22.5 ct, rounded away from zero.
+        Assert.Equal((2.5, 23L), (january.FeedIn.Kwh, january.FeedIn.RevenueCents));
+        Assert.Equal(23, dto.Total.FeedIn.RevenueCents);
         Assert.False(dto.YearComplete);
         Assert.Equal(["Oben", "Unten"], dto.Parties.Select(party => party.Name));
         // camelCase on the wire, as FinancePilot expects.

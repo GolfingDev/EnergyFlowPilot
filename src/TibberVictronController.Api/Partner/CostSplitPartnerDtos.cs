@@ -7,6 +7,9 @@ namespace TibberVictronController.Api.Partner;
 
 public sealed record PartnerConsumerDto(double Kwh, long CostCents);
 
+/// <summary>Energy sold to the grid and its feed-in compensation (added 2026-12-04; FinancePilot splits it onto the PV owners).</summary>
+public sealed record PartnerFeedInDto(double Kwh, long RevenueCents);
+
 public sealed record PartnerVehicleDto(string Label, string? Party, double Kwh, long CostCents);
 
 public sealed record PartnerPartyShareDto(string Name, decimal SharePercent, long VehicleCostCents, long SharedEnergyCostCents, long? BaseFeeCents,
@@ -23,7 +26,8 @@ public record PartnerSplitDto(
     long SharedEnergyCostCents,
     IReadOnlyList<PartnerPartyShareDto> Parties,
     double HouseCoveragePercent,
-    double HeatPumpCoveragePercent);
+    double HeatPumpCoveragePercent,
+    PartnerFeedInDto FeedIn);
 
 public sealed record PartnerMonthDto(
     string Month,
@@ -38,7 +42,8 @@ public sealed record PartnerMonthDto(
     long SharedEnergyCostCents,
     IReadOnlyList<PartnerPartyShareDto> Parties,
     double HouseCoveragePercent,
-    double HeatPumpCoveragePercent);
+    double HeatPumpCoveragePercent,
+    PartnerFeedInDto FeedIn);
 
 public sealed record PartnerPartyDto(string Name, decimal SharePercent);
 
@@ -65,7 +70,7 @@ public static class CostSplitPartnerMapper
             var local = TimeZoneInfo.ConvertTime(bucket.StartUtc, zone);
             return new PartnerMonthDto($"{local.Year:D4}-{local.Month:D2}", bucket.EndUtc <= nowUtc, split.EnergyCostCents, split.BaseFeeCents,
                 split.BaseFeeComplete, split.TotalCents, split.HeatPump, split.Household, split.Vehicles, split.SharedEnergyCostCents, split.Parties,
-                split.HouseCoveragePercent, split.HeatPumpCoveragePercent);
+                split.HouseCoveragePercent, split.HeatPumpCoveragePercent, split.FeedIn);
         }).ToArray();
         return new PartnerCostSplitDto(year, nowUtc, report.UntilUtc, yearEnd <= nowUtc, "EUR",
             config.Parties.Select(party => new PartnerPartyDto(party.Name, party.SharePercent)).ToArray(), months, Split(report.Totals), report.Notes);
@@ -83,7 +88,8 @@ public static class CostSplitPartnerMapper
         totals.Parties.Select(party => new PartnerPartyShareDto(party.Name, party.SharePercent, Cents(party.VehicleCost), Cents(party.SharedEnergyCost),
             party.BaseFee is { } share ? Cents(share) : null, Cents(party.Total))).ToArray(),
         Math.Round(totals.BalanceCoverage * 100, 1),
-        Math.Round(totals.HeatPumpCoverage * 100, 1));
+        Math.Round(totals.HeatPumpCoverage * 100, 1),
+        new PartnerFeedInDto(Math.Round(totals.FeedInKwh, 3), Cents(totals.FeedInRevenue)));
 
     private static long Cents(decimal euros) => (long)Math.Round(euros * 100, MidpointRounding.AwayFromZero);
 }

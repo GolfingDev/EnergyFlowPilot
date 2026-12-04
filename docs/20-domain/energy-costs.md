@@ -256,6 +256,8 @@ and PDF per party in FinancePilot.
   `generatedAtUtc`, `evaluatedUntilUtc`, `yearComplete`, `currency`, `parties` (name, sharePercent), `months` (from
   the cost split's month rows: `month` "JJJJ-MM", `complete`, and the split fields) and `total` for the year so far with
   `energyCostCents`, `baseFeeCents`, `baseFeeComplete`, `totalCents`, `heatPump`/`household` (kWh, costCents),
+  `feedIn` (kWh sold to the grid and `revenueCents` = export x feed-in compensation of the day, added 2026-12-04;
+  FinancePilot splits it onto the PV owners, not onto all parties),
   `vehicles` (label, party, kWh, costCents), `sharedEnergyCostCents`, `parties` (name, sharePercent, vehicleCostCents,
   sharedEnergyCostCents, baseFeeCents, totalCents), `houseCoveragePercent`, `heatPumpCoveragePercent`; `notes` (German).
   Fields are only added, never renamed (FinancePilot depends on them). Mapping: `CostSplitPartnerMapper`.

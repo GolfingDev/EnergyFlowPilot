@@ -50,6 +50,12 @@ public sealed record CostSplitTotals
 
     /// <summary>Heat pump + household rest + cars without an assigned party: split by the key.</summary>
     public decimal SharedEnergyCost { get; init; }
+    /// <summary>
+    /// Energy sold to the grid and its feed-in compensation (export x feed-in price of the day), for FinancePilot, which
+    /// splits it onto the PV owners (operator 2026-12-04); not part of the cost split.
+    /// </summary>
+    public double FeedInKwh { get; init; }
+    public decimal FeedInRevenue { get; init; }
     public IReadOnlyList<CostSplitPartyShare> Parties { get; init; } = [];
 }
 
@@ -139,8 +145,7 @@ public static class EnergyCostSplitCalculator
         {
             if (slot.BalanceCoveredSeconds <= 0 || slot.HouseConsumptionKwh is not { } house) continue;
             var gridPrice = slot.PricePerKwh ?? input.Config.FallbackPricePerKwh;
-            var pvPrice = TariffPeriods.ValidOn(input.Tariffs, EnergyPeriods.LocalDay(slot.SlotStartUtc, input.Zone))?.FeedInPricePerKwh
-                ?? input.DefaultFeedInPricePerKwh;
+            var pvPrice = FeedInPrice(input, slot.SlotStartUtc);
             var pv = Positive(slot.PvProductionKwh);
             var charge = Positive(slot.PrimaryBatteryChargeKwh) + Positive(slot.SupplementaryBatteryChargeKwh);
             var discharge = Positive(slot.PrimaryBatteryDischargeKwh) + Positive(slot.SupplementaryBatteryDischargeKwh);
@@ -238,6 +243,8 @@ public static class EnergyCostSplitCalculator
         var house = Slice(slots, slot => slot.StartUtc, fromUtc, toUtc).ToArray();
         var carUses = Slice(cars, use => use.StartUtc, fromUtc, toUtc).ToArray();
         var heatPumpUses = Slice(heatPump, use => use.StartUtc, fromUtc, toUtc).ToArray();
+        var exported = Slice(input.QuarterHours, slot => slot.SlotStartUtc, fromUtc, toUtc)
+            .Where(slot => slot.GridCoveredSeconds > 0 && slot.GridExportKwh > 0).ToArray();
 
         var houseKwh = house.Sum(slot => slot.LoadKwh);
         var houseCost = house.Sum(slot => slot.LoadCost);
@@ -309,7 +316,9 @@ public static class EnergyCostSplitCalculator
             BaseFeeComplete = baseFeeComplete,
             Total = energyCost + (baseFee ?? 0),
             SharedEnergyCost = shared,
-            Parties = parties
+            Parties = parties,
+            FeedInKwh = exported.Sum(slot => slot.GridExportKwh),
+            FeedInRevenue = exported.Sum(slot => FeedInPrice(input, slot.SlotStartUtc) * (decimal)slot.GridExportKwh)
         };
     }
 
@@ -358,6 +367,10 @@ public static class EnergyCostSplitCalculator
 
         for (var i = low; i < sorted.Count && start(sorted[i]) < toUtc; i++) yield return sorted[i];
     }
+
+    // The feed-in compensation of the local day (tariff period), otherwise gridFeedIn.compensationPricePerKwh.
+    private static decimal FeedInPrice(EnergyCostSplitInput input, DateTimeOffset slotStartUtc) =>
+        TariffPeriods.ValidOn(input.Tariffs, EnergyPeriods.LocalDay(slotStartUtc, input.Zone))?.FeedInPricePerKwh ?? input.DefaultFeedInPricePerKwh;
 
     private static double Positive(double? value) => value is > 0 ? value.Value : 0;
 
