@@ -59,9 +59,34 @@ public sealed class BatterySavingsAccountingService : IBatterySavingsAccountingS
             DateTimeStyles.None, out var changed)
             ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(changed, reportingTimeZone).DateTime) : null;
         var relevantPrices = prices
-            // Daily summaries cannot safely mix suppliers. Preserve old/transition-day summaries unchanged.
-            .Where(price => transitionDay is null ||
+            // Daily summaries cannot safely mix suppliers. Preserve old/transition-day summaries unchanged. A fixed
+            // tariff covers whole local days with one contract price, so its days never mix suppliers.
+            .Where(price => price.IsFixedTariff || transitionDay is null ||
                 DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(price.TimeSlot.StartsAtUtc, reportingTimeZone).DateTime) > transitionDay)
+            .ToArray();
+
+        await SaveSummariesAsync(query, samples, relevantPrices, reportingTimeZone, cancellationToken);
+    }
+
+    /// <summary>
+    /// Recalculates the days of <paramref name="query"/> from the raw samples that still exist with the given applied
+    /// prices (e.g. archived supplier prices after a fixed tariff was removed). Same rules as <see cref="RefreshAsync"/>:
+    /// a stored day is only replaced by a result covering at least as much measured time.
+    /// </summary>
+    public async Task RecalculateAsync(BatterySavingsQuery query, IReadOnlyList<TibberPriceForecastSlot> prices, CancellationToken cancellationToken = default)
+    {
+        ValidateQuery(query);
+        var reportingTimeZone = ResolveBerlinTimeZone();
+        var samples = await liveConsumptionRepository.GetSamplesAsync(ConvertLocalDateStartToUtc(query.StartDate, reportingTimeZone),
+            ConvertLocalDateStartToUtc(query.EndDate.AddDays(1), reportingTimeZone), cancellationToken);
+        if (samples.Count < 2) return;
+        await SaveSummariesAsync(query, samples, prices, reportingTimeZone, cancellationToken);
+    }
+
+    private async Task SaveSummariesAsync(BatterySavingsQuery query, IReadOnlyList<LiveConsumptionSample> samples,
+        IReadOnlyList<TibberPriceForecastSlot> prices, TimeZoneInfo reportingTimeZone, CancellationToken cancellationToken)
+    {
+        var relevantPrices = prices
             .Where(price => string.Equals(price.Currency, query.Currency, StringComparison.OrdinalIgnoreCase))
             .OrderBy(price => price.TimeSlot.StartsAtUtc)
             .ToArray();
@@ -71,6 +96,8 @@ public sealed class BatterySavingsAccountingService : IBatterySavingsAccountingS
             return;
         }
 
+        // Each stored day records its price basis, so a later change of the fixed tariffs finds the days to revalue.
+        var fixedTariffs = await Prices.FixedTariffSettings.ReadAsync(controllerSettingStore, cancellationToken);
         var feedInCompensationPricePerKwh = await GetFeedInCompensationPricePerKwhAsync(cancellationToken);
         // Raw samples are deleted after their retention period, so an older day may only be partly visible here. Like the
         // energy history, a stored day is replaced only by a result covering at least as much measured time.
@@ -91,7 +118,8 @@ public sealed class BatterySavingsAccountingService : IBatterySavingsAccountingS
                     .Where(t => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(t.StartsAtUtc, reportingTimeZone).DateTime) == summary.AccountingDate)
                     .Sum(t => (decimal)t.Duration.TotalSeconds);
                 if (storedSeconds.TryGetValue((batteryId, summary.AccountingDate), out var stored) && seconds < stored) continue;
-                await batterySavingsRepository.SaveDailySummaryAsync(summary with { BatteryId = batteryId, MeasuredSeconds = seconds }, cancellationToken);
+                await batterySavingsRepository.SaveDailySummaryAsync(summary with { BatteryId = batteryId, MeasuredSeconds = seconds,
+                    FixedPricePerKwh = fixedTariffs.PeriodOn(summary.AccountingDate)?.PricePerKwh }, cancellationToken);
             }
         }
     }

@@ -39,4 +39,10 @@ public sealed record TibberPriceForecastSlot
     /// Gets whether the price is estimated from a comparable day because Tibber has not published it yet.
     /// </summary>
     public bool IsEstimated { get; init; }
+
+    /// <summary>
+    /// Gets whether the price is the contractual work price of a fixed tariff (not a supplier publication). Such a
+    /// quarter hour never allows grid charging of the batteries; see docs/20-domain/fixed-tariff.md.
+    /// </summary>
+    public bool IsFixedTariff { get; init; }
 }

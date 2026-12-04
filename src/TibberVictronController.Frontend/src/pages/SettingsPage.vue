@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { holdAppUpdate } from '../appUpdate';
 import { expertMode } from '../uiMode';
 import DynamicTariffComparison from '../components/settings/DynamicTariffComparison.vue';
+import FixedTariffEditor from '../components/settings/FixedTariffEditor.vue';
 import PvForecastCorrection from '../components/settings/PvForecastCorrection.vue';
 import PriceForecastAccuracy from '../components/settings/PriceForecastAccuracy.vue';
 import SettingQuickFix from '../components/settings/SettingQuickFix.vue';
@@ -1176,6 +1177,7 @@ watch(showAdvanced, ensureActiveSection);
               </div>
             </div>
           </div>
+          <FixedTariffEditor v-if="activeSection.key === 'forecast'" />
           <DynamicTariffComparison v-if="activeSection.key === 'forecast'" />
           <SiteAddressCard v-if="activeSection.key === 'forecast'" />
           <PvForecastCorrection v-if="activeSection.key === 'forecast'" />

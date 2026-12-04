@@ -92,8 +92,9 @@ function powerLabel(watts: number): string {
           <v-text-field v-model="manualMaximumKw" label="Höchstleistung (optional)" suffix="kW" type="number" min="0.1" step="0.5"
             density="compact" hide-details style="max-width: 13rem" />
           <v-btn size="small" color="primary" variant="flat" :loading="manualChargeBusy"
-            :disabled="!(Number(manualTargetKwh) > 0)" @click="startManualCharge">Laden starten</v-btn>
+            :disabled="!(Number(manualTargetKwh) > 0) || !!state.manualCharge.blockedReason" @click="startManualCharge">Laden starten</v-btn>
         </div>
+        <p v-if="state.manualCharge.blockedReason" class="text-caption" role="status">{{ state.manualCharge.blockedReason }}</p>
       </div>
     </details>
     <details class="joint-disclosure">

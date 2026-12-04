@@ -14,7 +14,9 @@ public enum PriceTimelineKind
     Forecast
 }
 
-public sealed record PriceTimelineSlot(DateTimeOffset StartsAtUtc, DateTimeOffset EndsAtUtc, double PricePerKwh, PriceTimelineKind Kind);
+/// <param name="IsFixedTariff">The contract price of a fixed tariff (kind Past or Published), not a supplier publication.</param>
+public sealed record PriceTimelineSlot(DateTimeOffset StartsAtUtc, DateTimeOffset EndsAtUtc, double PricePerKwh, PriceTimelineKind Kind,
+    bool IsFixedTariff = false);
 
 /// <param name="Past">Prices that applied before now (decision log or the price source).</param>
 /// <param name="Upcoming">The supplier's prices from now on; they win over <paramref name="Past"/> where both overlap.</param>
@@ -42,12 +44,14 @@ public static class PriceTimeline
         var history = input.Past.Where(slot => slot.TimeSlot.EndsAtUtc > input.FromUtc && slot.TimeSlot.StartsAtUtc < input.NowUtc &&
             !supplier.Any(other => other.TimeSlot.StartsAtUtc < slot.TimeSlot.EndsAtUtc && slot.TimeSlot.StartsAtUtc < other.TimeSlot.EndsAtUtc));
         var known = supplier.Concat(history).OrderBy(slot => slot.TimeSlot.StartsAtUtc)
-            .Select(slot => new PriceTimelineSlot(slot.TimeSlot.StartsAtUtc, slot.TimeSlot.EndsAtUtc, (double)slot.TotalPricePerKwh, Kind(slot, input.NowUtc)))
+            .Select(slot => new PriceTimelineSlot(slot.TimeSlot.StartsAtUtc, slot.TimeSlot.EndsAtUtc, (double)slot.TotalPricePerKwh, Kind(slot, input.NowUtc),
+                slot.IsFixedTariff))
             .ToList();
         if (known.Count == 0) return new PriceTimelineResult([], null);
 
         var end = known.Max(slot => slot.EndsAtUtc);
-        var published = known.Where(slot => slot.Kind is PriceTimelineKind.Past or PriceTimelineKind.Published)
+        // A contract price says nothing about the exchange: only supplier prices calibrate the forecast line.
+        var published = known.Where(slot => slot.Kind is PriceTimelineKind.Past or PriceTimelineKind.Published && !slot.IsFixedTariff)
             .Select(slot => new RetailPricePoint(slot.StartsAtUtc, slot.PricePerKwh));
         if (end >= input.UntilUtc || RetailPriceForecast.Fit(published, input.Snapshots) is not { } line) return new PriceTimelineResult(known, null);
 

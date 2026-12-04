@@ -10,4 +10,8 @@ public interface IBatterySavingsAccountingService
     Task RefreshAsync(BatterySavingsQuery query, CancellationToken cancellationToken = default);
 
     Task RefreshRecentDaysAsync(int dayCount, string currency, CancellationToken cancellationToken = default);
+
+    /// <summary>Recalculates the query's days from the raw samples still stored, with the given applied prices.</summary>
+    Task RecalculateAsync(BatterySavingsQuery query, IReadOnlyList<TibberPriceForecastSlot> prices, CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
 }

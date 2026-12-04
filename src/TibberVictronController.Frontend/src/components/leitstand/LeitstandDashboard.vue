@@ -275,6 +275,7 @@ const reviewKpis = computed(() => {
 
 const statusRows = computed(() => [
   { label: 'Strompreisquelle (ausgewählt)', value: ({ tibber: 'Tibber', octopusGermany: 'Octopus Deutschland', energyCharts: 'Energy-Charts + Tarifaufschlag' } as Record<string, string>)[props.status?.electricityPriceProvider ?? 'tibber'] ?? 'Unbekannt', ok: true },
+  ...(props.status?.activeFixedTariff ? [{ label: 'Festtarif (keine Netzladung)', value: props.status.activeFixedTariff, ok: true }] : []),
   { label: 'Controller', value: props.status?.status ?? '–', ok: props.status?.status === 'Healthy' },
   { label: 'Victron MQTT', value: props.status?.victronMqttStatus ?? '–', ok: props.status?.victronMqttStatus === 'Connected' },
   {
@@ -697,10 +698,11 @@ onBeforeUnmount(() => {
           </div>
           <div class="ls-manual">
             <strong>Manuelle Ladung: {{ manualChargeLabel }}</strong>
+            <small v-if="manualCharge?.blockedReason" role="status">{{ manualCharge.blockedReason }}</small>
             <div class="ls-manual__row">
               <label for="ls-manual-minutes">Minuten <input id="ls-manual-minutes" v-model.number="manualDurationMinutes" type="number" min="1" max="1440" /></label>
               <label for="ls-manual-kw">kW <input id="ls-manual-kw" v-model.number="manualPowerKw" type="number" min="0.1" max="50" step="0.1" /></label>
-              <button type="button" class="ls-button" :disabled="isManualChargeBusy" @click="emit('start-manual-charge', manualDurationMinutes, manualPowerKw)">Starten</button>
+              <button type="button" class="ls-button" :disabled="isManualChargeBusy || !!manualCharge?.blockedReason" @click="emit('start-manual-charge', manualDurationMinutes, manualPowerKw)">Starten</button>
               <button type="button" class="ls-button ls-button--secondary" :disabled="!manualCharge?.isActive || isManualChargeBusy" @click="emit('stop-manual-charge')">Stoppen</button>
             </div>
           </div>

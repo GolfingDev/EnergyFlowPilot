@@ -6,6 +6,7 @@ import { expertMode } from '../../uiMode';
 import { leitstandCategoryLabels } from '../leitstand/leitstandTypes';
 import ZentraleBatteryControl from './ZentraleBatteryControl.vue';
 import SettingQuickFix from '../settings/SettingQuickFix.vue';
+import { centText, fixedTariffValidity } from '../settings/fixedTariff';
 import ZentraleEvControl from './ZentraleEvControl.vue';
 import ZentraleHeatPumpDetail from './ZentraleHeatPumpDetail.vue';
 import ZentralePriceTimeline from './ZentralePriceTimeline.vue';
@@ -100,9 +101,10 @@ const batterySegments = computed(() => plannedActions(data, 12).filter(a => a.ta
         <template v-else-if="target === 'price'">
           <dl class="z-facts">
             <div><dt>Jetzt</dt><dd>{{ priceText(currentPrice) }}</dd></div>
-            <div v-if="cheapest"><dt>Günstigster Slot (24 h)</dt><dd>{{ when(cheapest.startsAtUtc) }} · {{ priceText(cheapest.pricePerKwh) }}{{ cheapest.isPriceEstimated ? ' · geschätzt' : '' }}</dd></div>
-            <div v-if="dearest"><dt>Teuerster Slot (24 h)</dt><dd>{{ when(dearest.startsAtUtc) }} · {{ priceText(dearest.pricePerKwh) }}{{ dearest.isPriceEstimated ? ' · geschätzt' : '' }}</dd></div>
+            <div v-if="cheapest"><dt>Günstigster Slot (24 h)</dt><dd>{{ when(cheapest.startsAtUtc) }} · {{ priceText(cheapest.pricePerKwh) }}{{ cheapest.isPriceEstimated ? ' · geschätzt' : cheapest.isFixedTariff ? ' · Festpreis' : '' }}</dd></div>
+            <div v-if="dearest"><dt>Teuerster Slot (24 h)</dt><dd>{{ when(dearest.startsAtUtc) }} · {{ priceText(dearest.pricePerKwh) }}{{ dearest.isPriceEstimated ? ' · geschätzt' : dearest.isFixedTariff ? ' · Festpreis' : '' }}</dd></div>
             <div v-if="state.summary?.supplierName"><dt>Anbieter</dt><dd>{{ state.summary.supplierName }}</dd></div>
+            <div v-if="state.summary?.fixedTariff"><dt>Festtarif</dt><dd>{{ centText(state.summary.fixedTariff.pricePerKwh) }} · {{ fixedTariffValidity(state.summary.fixedTariff) }} · keine Netzladung</dd></div>
           </dl>
           <ZentralePriceTimeline />
           <ZentraleSettingControl setting-key="decision.minimumSavingsPerKwh" label="Mindestvorteil für Netzladung" kind="slider" :min="0" :max="20" :step="0.5" :scale="100" unit="ct/kWh"

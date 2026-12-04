@@ -149,6 +149,62 @@ public sealed class OctopusPriceForecastProviderTests
         Assert.Equal(2, fixture.Handler.Bodies.Count);
     }
 
+    private static async Task<SelectedElectricityPriceForecastProvider> FixedTariffSelectorAsync(Fixture fixture, string from, string? to)
+    {
+        await fixture.Settings.SaveSettingAsync(new ControllerSetting(ControllerSettingDefaults.ElectricityPriceProviderKey,
+            "octopusGermany", ControllerSettingSensitivity.Normal, Start));
+        await fixture.Settings.SaveSettingAsync(new ControllerSetting(ControllerSettingDefaults.FixedTariffPeriodsKey,
+            $$"""[{"name":"Fix","pricePerKwh":0.31,"validFrom":"{{from}}","validTo":{{(to is null ? "null" : $"\"{to}\"")}}}]""",
+            ControllerSettingSensitivity.Normal, Start));
+        return fixture.Selector();
+    }
+
+    [Fact]
+    public async Task RangeInsideAFixedTariffNeedsNoSupplierAtAll()
+    {
+        var fixture = new Fixture(Wrap(Entry));
+        fixture.Handler.Status = HttpStatusCode.InternalServerError;
+        var selected = await FixedTariffSelectorAsync(fixture, "2026-10-01", null);
+
+        var slots = await selected.GetPriceForecastAsync(Start, Start.AddHours(1));
+
+        Assert.Equal(4, slots.Count);
+        Assert.All(slots, slot => Assert.True(slot.IsFixedTariff && slot.TotalPricePerKwh == 0.31m));
+        Assert.Empty(fixture.Handler.Bodies);
+        Assert.Equal("octopusGermany", selected.Source);
+    }
+
+    [Fact]
+    public async Task FixedTariffStartingLaterIsComposedWithTheSuppliersPrices()
+    {
+        var fixture = new Fixture(Wrap(Entry));
+        var selected = await FixedTariffSelectorAsync(fixture, "2026-10-22", null);
+
+        // Until 02:00 local of 22 October: the fixed tariff starts at local midnight (22:00 UTC).
+        var slots = await selected.GetPriceForecastAsync(Start, new DateTimeOffset(2026, 10, 22, 0, 0, 0, TimeSpan.Zero));
+
+        var dynamic = Assert.Single(slots, slot => !slot.IsFixedTariff);
+        Assert.Equal((Start, -0.025m), (dynamic.TimeSlot.StartsAtUtc, dynamic.TotalPricePerKwh));
+        Assert.Equal(8, slots.Count(slot => slot.IsFixedTariff));
+        Assert.Equal(new DateTimeOffset(2026, 10, 21, 22, 0, 0, TimeSpan.Zero), slots.First(slot => slot.IsFixedTariff).TimeSlot.StartsAtUtc);
+    }
+
+    [Fact]
+    public async Task FailingSupplierStillYieldsTheRunningFixedTariffButNotInventedDynamicPrices()
+    {
+        var fixture = new Fixture(Wrap(Entry));
+        fixture.Handler.Status = HttpStatusCode.InternalServerError;
+        var running = await FixedTariffSelectorAsync(fixture, "2026-10-01", "2026-10-21");
+
+        var slots = await running.GetPriceForecastAsync(Start, new DateTimeOffset(2026, 10, 22, 6, 0, 0, TimeSpan.Zero));
+
+        // 08:00 to 22:00 UTC (end of the local day 21 October): the contract price, nothing after it.
+        Assert.Equal(56, slots.Count);
+        Assert.All(slots, slot => Assert.True(slot.IsFixedTariff));
+        var later = await FixedTariffSelectorAsync(new Fixture(Wrap(Entry)) { Handler = { Status = HttpStatusCode.InternalServerError } }, "2026-10-22", null);
+        await Assert.ThrowsAnyAsync<Exception>(() => later.GetPriceForecastAsync(Start, Start.AddDays(1)));
+    }
+
     [Fact]
     public async Task DefaultRemainsTibberAndOctopusWithoutCredentialsNeverCallsNetwork()
     {

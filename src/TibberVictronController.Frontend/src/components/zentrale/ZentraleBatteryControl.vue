@@ -40,6 +40,8 @@ const manualProgress = computed(() => {
   const manual = state.shadow?.manualCharge;
   return joint.value && manual?.isActive && manual.targetKwh > 0 ? Math.min(100, manual.chargedKwh / manual.targetKwh * 100) : null;
 });
+// A fixed tariff forbids grid charging; the backend says why, the start button stays disabled.
+const manualBlockedReason = computed(() => (joint.value ? state.shadow?.manualCharge.blockedReason : state.legacyManualCharge?.blockedReason) ?? null);
 const manualEndsAt = computed(() => joint.value ? state.shadow?.manualCharge.expiresAtUtc ?? null : state.legacyManualCharge?.expiresAtUtc ?? null);
 const deviceConfirmsCharging = computed(() => manualActive.value && (battery.value.watts ?? 0) > 50);
 
@@ -138,7 +140,8 @@ function chooseMode(mode: 'auto' | 'manual' | null): void {
             <div class="z-slider-row"><label for="z-legacy-kw">Ladeleistung</label><strong>{{ legacyPowerKw.toLocaleString('de-DE') }} kW</strong></div>
             <v-slider id="z-legacy-kw" v-model="legacyPowerKw" :min="0.5" :max="Math.max(0.5, maximumChargeKw)" :step="0.5" color="primary" density="compact" hide-details />
           </template>
-          <v-btn color="primary" variant="flat" block prepend-icon="mdi-lightning-bolt" :loading="command === 'sending'" @click="startManual">Laden starten</v-btn>
+          <p v-if="manualBlockedReason" class="z-note z-note--warning" role="status">{{ manualBlockedReason }}</p>
+          <v-btn color="primary" variant="flat" block prepend-icon="mdi-lightning-bolt" :loading="command === 'sending'" :disabled="!!manualBlockedReason" @click="startManual">Laden starten</v-btn>
         </div>
 
         <ol v-if="command !== 'idle'" class="z-steps" aria-live="polite">

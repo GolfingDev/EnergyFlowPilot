@@ -65,6 +65,7 @@ public sealed class DashboardSummaryService : IDashboardSummaryService
         if (current.PricePerKwh is null && currentPrice is not null)
             current = current with { PricePerKwh = currentPrice.TibberPricePerKwh, Currency = currentPrice.TibberPriceCurrency };
 
+        var fixedTariffs = await Prices.FixedTariffSettings.ReadAsync(dependencies.ControllerSettingStore, cancellationToken);
         var planSlots = planEntries
             .Select(entry => new DashboardPlanSlot(
                 entry.TimeSlot,
@@ -73,14 +74,20 @@ public sealed class DashboardSummaryService : IDashboardSummaryService
                 entry.ExpectedPvYieldKwh,
                 entry.ExpectedConsumptionKwh,
                 Categorize(entry.Decision.Instruction, entry.Reasons.FirstOrDefault()?.RuleName),
-                entry.IsPriceEstimated))
+                entry.IsPriceEstimated) { IsFixedTariff = fixedTariffs.PeriodAt(entry.TimeSlot.StartsAtUtc) is not null })
             .ToArray();
         var segments = CreateSegments(planEntries);
         var checks = CreateChecks(new CheckInput(nowUtc, latestSample, current, segments, planError));
 
+        // During a fixed tariff the contract is the price source of every view: its name, its price as the current one.
+        var fixedTariff = fixedTariffs.PeriodAt(nowUtc);
+        if (fixedTariff is not null) current = current with { PricePerKwh = fixedTariff.PricePerKwh, Currency = "EUR" };
         return new DashboardSummary(nowUtc, current, live, checks, planSlots, segments) {
-            PriceSource = (await dependencies.ControllerSettingStore.GetSettingAsync(ControllerSettingDefaults.ElectricityPriceProviderKey, cancellationToken))?.Value ?? "tibber",
-            SupplierName = (await dependencies.ControllerSettingStore.GetSettingAsync(ControllerSettingDefaults.ElectricitySupplierNameKey, cancellationToken))?.Value is { } name && name != ControllerSettingDefaults.PriceSettingNotConfigured ? name : null
+            PriceSource = fixedTariff is not null ? Prices.FixedTariffSchedule.SourceId
+                : (await dependencies.ControllerSettingStore.GetSettingAsync(ControllerSettingDefaults.ElectricityPriceProviderKey, cancellationToken))?.Value ?? "tibber",
+            SupplierName = fixedTariff?.Name ??
+                ((await dependencies.ControllerSettingStore.GetSettingAsync(ControllerSettingDefaults.ElectricitySupplierNameKey, cancellationToken))?.Value is { } name && name != ControllerSettingDefaults.PriceSettingNotConfigured ? name : null),
+            FixedTariff = fixedTariff
         };
     }
 

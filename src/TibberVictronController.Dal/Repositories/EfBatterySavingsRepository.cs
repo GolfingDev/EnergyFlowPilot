@@ -106,6 +106,7 @@ public sealed class EfBatterySavingsRepository : IBatterySavingsRepository
     {
         entity.BatteryId = summary.BatteryId;
         entity.MeasuredSeconds = summary.MeasuredSeconds;
+        entity.FixedPricePerKwh = summary.FixedPricePerKwh;
         entity.GridChargedEnergyKwh = summary.GridChargedEnergyKwh;
         entity.GridChargeCost = summary.GridChargeCost;
         entity.PvChargedEnergyKwh = summary.PvChargedEnergyKwh;
@@ -132,6 +133,7 @@ public sealed class EfBatterySavingsRepository : IBatterySavingsRepository
             UpdatedAtUtc = entity.UpdatedAtUtc
         };
 
-        return new BatterySavingsDailySummary(values) { BatteryId = entity.BatteryId, MeasuredSeconds = entity.MeasuredSeconds };
+        return new BatterySavingsDailySummary(values) { BatteryId = entity.BatteryId, MeasuredSeconds = entity.MeasuredSeconds,
+            FixedPricePerKwh = entity.FixedPricePerKwh };
     }
 }

@@ -48,6 +48,7 @@ app.MapHealthEndpoints();
 app.MapSettingsEndpoints();
 app.MapForecastEndpoints();
 app.MapTariffComparisonEndpoints();
+app.MapFixedTariffEndpoints();
 app.MapCurrentDecisionEndpoints();
 app.MapManualChargeEndpoints();
 app.MapSavingsEndpoints();

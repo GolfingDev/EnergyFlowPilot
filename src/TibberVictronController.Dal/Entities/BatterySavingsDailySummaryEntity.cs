@@ -6,6 +6,9 @@ public sealed class BatterySavingsDailySummaryEntity
 
     public decimal MeasuredSeconds { get; set; }
 
+    /// <summary>Contract price the day was valued with; null = dynamic supplier prices (all rows before 2026-12-04).</summary>
+    public decimal? FixedPricePerKwh { get; set; }
+
     public DateOnly AccountingDate { get; set; }
 
     public string Currency { get; set; } = string.Empty;

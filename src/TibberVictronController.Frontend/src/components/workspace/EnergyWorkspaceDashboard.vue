@@ -51,7 +51,8 @@ const balance = computed(() => [
 const chart = (label: string, color: string, points: TrendSeries['points'], fill = false): TrendSeries[] => [{ label, color, points, fill }];
 const firstEstimatedEntry = computed(() => props.forecast?.entries.find(entry => entry.isPriceEstimated));
 const priceSeries = computed<TrendSeries[]>(() => [false, true].map(estimated => ({
-  label: estimated ? 'Strompreis · geschätzt' : 'Strompreis · veröffentlicht',
+  // During a fixed tariff the solid line carries the contract price.
+  label: estimated ? 'Strompreis · geschätzt' : summary.value?.fixedTariff ? 'Strompreis · Festpreis / veröffentlicht' : 'Strompreis · veröffentlicht',
   color: estimated ? '#946b25' : '#548c85', dashed: estimated,
   points: (props.forecast?.entries ?? []).map(entry => ({
     x: Date.parse(entry.startsAtUtc),

@@ -1,5 +1,6 @@
 using TibberVictronController.Business.Abstractions;
 using TibberVictronController.Business.Models;
+using TibberVictronController.Business.Prices;
 
 namespace TibberVictronController.Business.Energy;
 
@@ -20,7 +21,7 @@ public sealed class EnergyCostReportService(EnergyCostReportDependencies depende
         var zone = await ZoneAsync(cancellationToken);
         var (previousFrom, _) = EnergyPeriods.ToUtc(EnergyPeriods.Shift(period, -1), zone);
         var (_, toUtc) = EnergyPeriods.ToUtc(period, zone);
-        var quarters = await dependencies.QuarterHours.GetAsync(previousFrom, toUtc, cancellationToken);
+        var quarters = await GetPricedAsync(previousFrom, toUtc, cancellationToken);
         return EnergyCostReportBuilder.Build(new EnergyCostReportInput(period, dependencies.Clock.UtcNow, zone, quarters,
             await GetTariffsAsync(cancellationToken))
         {
@@ -32,9 +33,14 @@ public sealed class EnergyCostReportService(EnergyCostReportDependencies depende
     public async Task<IReadOnlyList<EnergyQuarterHour>> GetDayAsync(DateOnly day, CancellationToken cancellationToken = default)
     {
         var zone = await ZoneAsync(cancellationToken);
-        return await dependencies.QuarterHours.GetAsync(EnergyPeriods.StartOfDayUtc(day, zone), EnergyPeriods.StartOfDayUtc(day.AddDays(1), zone),
+        return await GetPricedAsync(EnergyPeriods.StartOfDayUtc(day, zone), EnergyPeriods.StartOfDayUtc(day.AddDays(1), zone),
             cancellationToken);
     }
+
+    /// <summary>Stored quarter hours with the price that is billed for them (fixed tariffs applied, see <see cref="FixedTariffSchedule.Apply"/>).</summary>
+    public async Task<IReadOnlyList<EnergyQuarterHour>> GetPricedAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken cancellationToken = default) =>
+        (await FixedTariffSettings.ReadAsync(dependencies.Settings, cancellationToken))
+            .Apply(await dependencies.QuarterHours.GetAsync(fromUtc, toUtc, cancellationToken));
 
     public async Task<IReadOnlyList<TariffPeriod>> GetTariffsAsync(CancellationToken cancellationToken = default) =>
         TariffPeriods.Parse((await dependencies.Settings.GetSettingAsync(ControllerSettingDefaults.ElectricityTariffPeriodsKey, cancellationToken))?.Value);

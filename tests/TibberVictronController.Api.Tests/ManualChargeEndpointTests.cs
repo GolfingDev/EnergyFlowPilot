@@ -31,6 +31,26 @@ public sealed class ManualChargeEndpointTests
     }
 
     [Fact]
+    public async Task FixedTariffRejectsAManualGridChargeWithItsReasonAndReportsItInTheStatus()
+    {
+        var settingsStore = new FakeControllerSettingStore();
+        await settingsStore.SaveSettingAsync(new ControllerSetting(ControllerSettingDefaults.FixedTariffPeriodsKey,
+            """[{"name":"Stadtwerke Fix","pricePerKwh":0.30,"validFrom":"2026-05-01","validTo":"2026-05-31"}]""", ControllerSettingSensitivity.Normal, NowUtc));
+        var publisher = new FakeVictronSetpointPublisher();
+
+        var result = await ManualChargeEndpoints.StartManualChargeAsync(new ManualChargeRequestDto(30, 2.5m), settingsStore,
+            new FakeCurrentBatteryDecisionService(CreateDecisionResult()), publisher, new FixedUtcClock(NowUtc), CancellationToken.None);
+        var status = await ManualChargeEndpoints.GetManualChargeAsync(settingsStore, new FakeCurrentBatteryDecisionService(CreateDecisionResult()),
+            publisher, new FixedUtcClock(NowUtc), CancellationToken.None);
+
+        var conflict = Assert.IsType<Conflict<ManualChargeErrorDto>>(result);
+        Assert.Contains("Festtarif „Stadtwerke Fix“", conflict.Value!.Message);
+        Assert.Null(await settingsStore.GetSettingAsync(ControllerSettingDefaults.ManualChargePowerWattsKey));
+        Assert.Null(publisher.PublishedDecisionResult);
+        Assert.Contains("Netzladung gesperrt", Assert.IsType<Ok<ManualChargeStatusDto>>(status).Value!.BlockedReason);
+    }
+
+    [Fact]
     public async Task StartManualChargeAsyncPublishesImmediateDecisionWhenDryRunIsDisabled()
     {
         var settingsStore = new FakeControllerSettingStore();

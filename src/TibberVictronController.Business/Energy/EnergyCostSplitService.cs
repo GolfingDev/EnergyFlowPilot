@@ -32,7 +32,7 @@ public sealed class EnergyCostSplitService(EnergyCostSplitDependencies dependenc
         var loadTo = monthEnd < now ? monthEnd : now;
         if (loadTo < until) loadTo = until;
 
-        var quarters = await dependencies.QuarterHours.GetAsync(loadFrom, loadTo, cancellationToken);
+        var quarters = await dependencies.Reports.GetPricedAsync(loadFrom, loadTo, cancellationToken);
         var heatPump = await dependencies.HeatPumpHours.GetAsync(fromUtc, until, cancellationToken);
         var sessions = await dependencies.Sessions.GetOverlappingAsync(fromUtc, until, cancellationToken);
         var feedIn = decimal.TryParse((await dependencies.Settings.GetSettingAsync(ControllerSettingDefaults.GridFeedInCompensationPricePerKwhKey,

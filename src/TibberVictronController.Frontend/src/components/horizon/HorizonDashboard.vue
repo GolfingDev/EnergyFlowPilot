@@ -4,6 +4,7 @@ import BatteryPair from '../dashboard/BatteryPair.vue';
 import JointBatteryShadowPanel from '../dashboard/JointBatteryShadowPanel.vue';
 import { jointBatteryUiKey } from '../dashboard/jointBatteryUi';
 import { leitstandCategoryLabels, type DashboardSummaryDto } from '../leitstand/leitstandTypes';
+import { fixedTariffLine } from '../settings/fixedTariff';
 import LeitstandDashboard from '../leitstand/LeitstandDashboard.vue';
 import type { ControllerStatusResponseDto, DecisionLogEntryResponseDto, ManualChargeStatusResponseDto } from '../dashboard/dashboardTypes';
 import { isAdmin } from '../../auth';
@@ -83,7 +84,8 @@ onBeforeUnmount(() => { request?.abort(); window.clearInterval(timer); });
       <aside class="hz-now" aria-label="Aktueller Zustand und Speicher">
         <span class="hz-eyebrow">STROMPREIS JETZT</span>
         <div class="hz-price">{{ n(current?.pricePerKwh == null ? null : current.pricePerKwh * priceScale, 2) }}<span>{{ priceUnit }}</span></div>
-        <small v-if="summary?.supplierName">{{ summary.supplierName }}</small>
+        <small v-if="summary?.fixedTariff">{{ fixedTariffLine(summary.fixedTariff) }} · keine Netzladung</small>
+        <small v-else-if="summary?.supplierName">{{ summary.supplierName }}</small>
         <small v-if="summary?.priceSource === 'energyCharts'">Energy-Charts · Fraunhofer ISE + Tarifaufschlag</small>
         <h2>{{ current ? leitstandCategoryLabels[current.category] : 'Warte auf Daten' }}</h2>
         <p class="hz-reason">{{ current?.reason || 'Sobald aktuelle Daten vorliegen, erscheint hier die Entscheidung mit ihrer Begründung.' }}</p>

@@ -11,4 +11,7 @@ public sealed record ControllerStatusSnapshot(
     DateTimeOffset GeneratedAtUtc)
 {
     public string ElectricityPriceProvider { get; init; } = "tibber";
+
+    /// <summary>Short German description of the fixed tariff valid now (name, price, validity); null outside one.</summary>
+    public string? ActiveFixedTariff { get; init; }
 }

@@ -142,8 +142,8 @@ onBeforeUnmount(() => { request?.abort(); window.clearInterval(timer); });
       </dl>
       <div v-if="slots.length" class="orbit-price-strip" aria-label="Preisprognose, Balken nach geplanter Aktion eingefärbt">
         <span v-for="slot in slots" tabindex="0" role="img" :key="slot.startsAtUtc" class="orbit-price-bar" :class="{ 'orbit-price-bar--estimated': slot.isPriceEstimated }" :style="{ height: `${barHeight(slot.pricePerKwh)}%`, background: categoryColors[slot.category] }"
-          :aria-label="`${time(slot.startsAtUtc)}: ${format(slot.pricePerKwh * priceScale, 2)} ${priceUnit} (${slot.isPriceEstimated ? 'geschätzt' : 'veröffentlicht'}), ${leitstandCategoryLabels[slot.category]}`"
-          :title="`${time(slot.startsAtUtc)} · ${format(slot.pricePerKwh * priceScale, 2)} ${priceUnit} · ${slot.isPriceEstimated ? 'geschätzt' : 'veröffentlicht'} · ${leitstandCategoryLabels[slot.category]}`" />
+          :aria-label="`${time(slot.startsAtUtc)}: ${format(slot.pricePerKwh * priceScale, 2)} ${priceUnit} (${slot.isPriceEstimated ? 'geschätzt' : slot.isFixedTariff ? 'Festpreis' : 'veröffentlicht'}), ${leitstandCategoryLabels[slot.category]}`"
+          :title="`${time(slot.startsAtUtc)} · ${format(slot.pricePerKwh * priceScale, 2)} ${priceUnit} · ${slot.isPriceEstimated ? 'geschätzt' : slot.isFixedTariff ? 'Festpreis' : 'veröffentlicht'} · ${leitstandCategoryLabels[slot.category]}`" />
       </div>
       <p v-else class="orbit-empty">Die Preis- und Ladeplanung erscheint, sobald eine Prognose verfügbar ist.</p>
       <div v-if="slots.length" class="orbit-chart-times"><span>{{ time(slots[0].startsAtUtc) }}</span><span>Strompreis · relative Höhe, einschließlich negativer Preise</span><span>{{ time(slots[slots.length - 1].endsAtUtc) }}</span></div>

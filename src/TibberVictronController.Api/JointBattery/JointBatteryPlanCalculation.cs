@@ -2,6 +2,7 @@ using System.Globalization;
 using TibberVictronController.Business.Abstractions;
 using TibberVictronController.Business.Decisions;
 using TibberVictronController.Business.Models;
+using TibberVictronController.Business.Prices;
 using TibberVictronController.Api.Configuration;
 using TibberVictronController.Dal.Mqtt;
 using TibberVictronController.Dal.Victron;
@@ -133,7 +134,9 @@ public sealed class JointBatteryPlanCalculation(IServiceProvider services)
             throw new InvalidOperationException("Fuer die aktuelle Viertelstunde liegt kein Strompreis vor, auch kein zuvor geladener.");
         if (pricesFromCache) inputWarnings.Add($"Aktuelle Preise nicht verfuegbar; Preise vom {Local(cache.Prices.LoadedAtUtc)} verwendet.");
         else cache.StorePrices(freshPrices!, now);
-        var prices = loadedPrices.ToArray();
+        // Cached prices may be older than a fixed tariff entered since; the contract always wins in its quarter hours.
+        var fixedTariffs = await FixedTariffSettings.ReadAsync(settings, token);
+        var prices = fixedTariffs.Overlay(loadedPrices).ToArray();
         var end = prices[^1].TimeSlot.EndsAtUtc;
         if (end < horizonEnd.AddHours(-24)) inputWarnings.Add($"Preise liegen nur bis {Local(end)} lueckenlos vor; der Planungshorizont ist entsprechend kuerzer.");
 
@@ -231,7 +234,9 @@ public sealed class JointBatteryPlanCalculation(IServiceProvider services)
                     ?? fallbackDaily / 96m;
                 followingDay.Add((demand, yield.ExpectedPvYieldKwh));
             }
-            continuation = JointBatteryContinuationEstimator.Estimate(historical, zone, followingDay);
+            // Contract prices say nothing about the dynamic supplier's typical price.
+            continuation = JointBatteryContinuationEstimator.Estimate(historical.Where(p => !p.IsFixedTariff).ToArray(), zone, followingDay);
+            continuation = JointBatteryContinuationEstimator.WithinFixedTariff(continuation, fixedTariffs.PeriodAt(end));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

@@ -98,7 +98,8 @@ archive normally holds one applied price per quarter hour; `GetAppliedAsync` lea
 suppliers (e.g. a supplier change within a quarter hour in older imported decision logs). Once, it imports the prices logged with decisions since the oldest decision log entry, one UTC day at a
 time with 5 s pauses (`Origin = decisionLog`, same rules as the historical price query; never overrides a recorded
 supplier price). Progress: `energyHistory.priceArchiveBackfilledThroughUtc`. Energy-Charts prices are stored as
-calculated with the tariff surcharge in force when they were recorded.
+calculated with the tariff surcharge in force when they were recorded. Fixed-tariff contract prices are never archived
+here (they are no supplier prices; `docs/20-domain/fixed-tariff.md`).
 
 Important columns: `Source`, `Currency`, `SlotStartUtc` (key), `SlotEndUtc`, `PricePerKwh` (REAL), `RecordedAtUtc`,
 `Origin`. No retention: about 35,000 rows per year.
@@ -160,6 +161,10 @@ Important columns:
 - `DischargeAvoidedCost`
 - `NetSavings`
 - `UpdatedAtUtc`
+- `FixedPricePerKwh` (since 2026-12-04, nullable, added to existing databases by
+  `ControllerDbInitializer.EnsureBatterySavingsColumnsAsync`): the fixed-tariff contract price the row is valued with;
+  null = dynamic supplier prices. Rows whose basis differs from the current fixed tariffs are recalculated by
+  `FixedTariffRevaluationBackgroundService` (`docs/20-domain/fixed-tariff.md`).
 
 The accounting date represents the Europe/Berlin reporting day. The source timestamps remain UTC.
 

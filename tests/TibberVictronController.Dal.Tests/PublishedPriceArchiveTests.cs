@@ -50,6 +50,17 @@ public sealed class PublishedPriceArchiveTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FixedTariffContractPricesAreNeverArchivedAsSupplierPrices()
+    {
+        var archive = new EfPublishedPriceArchive(db);
+
+        await archive.SaveAsync("tibber", [Price(0, .20m), Price(1, .31m) with { IsFixedTariff = true }], Start);
+
+        var tibber = await archive.GetAsync(new(Start, Start.AddHours(1), "tibber", "EUR"));
+        Assert.Equal([.20m], tibber.Select(p => p.TotalPricePerKwh));
+    }
+
+    [Fact]
     public async Task ImportFromTheDecisionLogMatchesTheLoggedHistoryAndCanBeRepeated()
     {
         Log(1, .27m, "{\"ElectricityPriceProvider\":\"octopusGermany\"}");

@@ -346,6 +346,7 @@ Two optimizers exist. The rules in the sections "Forecast Calculation", "Direct 
 | Value of energy left at the horizon end | none | historical price value, capped by the next day's net demand |
 | Missing PV forecast | 0 kWh | last forecast of the process, otherwise the stored forecast (at most 24 h old), otherwise 0 kWh; always with a plan warning |
 | E3/DC wear cost and hurdle | – | taken from the Victron settings |
+| Fixed tariff (since 2026-12-04, `docs/20-domain/fixed-tariff.md`) | no grid charging in fixed-tariff slots; manual charge refused and ended; final guard in `SaveDecisionAsync` and at the Victron hardware boundary | no grid charging in fixed-tariff slots; committed grid slot dropped at once; manual charge refused and ended; final guard before the coordinator; a tiny time preference stops holding within the same contract price |
 
 The single-battery path stays a supported fallback (operator decision 2026-11-11). Aligning the joint rules is a separate, documented behaviour change (audit 2026-11-11, step D7); until then a rule change must state which path it applies to.
 

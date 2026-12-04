@@ -45,6 +45,12 @@ public sealed record BatterySavingsDailySummary
 
     public decimal MeasuredSeconds { get; init; }
 
+    /// <summary>
+    /// Price basis of the day: the fixed-tariff contract price used for grid charging and discharge, or null when the
+    /// dynamic supplier's quarter-hour prices were used. Compared with the current fixed tariffs to find stale days.
+    /// </summary>
+    public decimal? FixedPricePerKwh { get; init; }
+
     public DateOnly AccountingDate { get; }
 
     public string Currency { get; }

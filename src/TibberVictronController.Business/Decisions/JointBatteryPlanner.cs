@@ -12,6 +12,14 @@ public sealed class JointBatteryPlanner
     /// has an explicit candidate with exactly zero grid exchange; 1 W only absorbs floating-point noise.
     /// </summary>
     private const double FullCoverToleranceKw = 0.001;
+
+    /// <summary>
+    /// Tiny time preference inside a fixed tariff (EUR/kWh per remaining slot): a flat price makes "discharge now" and
+    /// "discharge later" cost the same, and the power tie-break would then hold the energy back. Holding inside the same
+    /// fixed tariff saves nothing (operator 2026-12-04), so an earlier import counts as marginally more expensive. Over
+    /// 288 slots it adds at most 0.03 ct/kWh: a real price difference to a later dynamic period still decides.
+    /// </summary>
+    private const double FixedTariffTimePreferencePerKwh = 1e-6;
     private sealed record Unit(JointBatteryUnit Source)
     {
         internal double Capacity => (double)Source.Configuration.TotalCapacityKwh;
@@ -62,6 +70,8 @@ public sealed class JointBatteryPlanner
             }
         }
         var net = prices.Select(p => (double)(load[p.TimeSlot] - pv[p.TimeSlot])).ToArray();
+        var importPrice = prices.Select((p, i) => (double)p.TotalPricePerKwh +
+            (p.IsFixedTariff ? (prices.Length - i) * FixedTariffTimePreferencePerKwh : 0)).ToArray();
         var budget = input.MaximumGridImportWatts == 0 ? double.PositiveInfinity : input.MaximumGridImportWatts / 1000d;
         var penaltyPerKwh = (double)input.Batteries.Max(u => u.Configuration.MinimumSavingsPerKwh + u.Configuration.WearCostPerKwh);
 
@@ -77,10 +87,11 @@ public sealed class JointBatteryPlanner
                 var power = pa + pb; var grid = net[slot] + power * .25;
                 if (power < -Eps && grid < -Eps) return;
                 var gridCharge = power > Eps && grid > Eps;
-                if (gridCharge && (prices[slot].IsEstimated || (pa > Eps && ea > a.GridMaximum + Eps) || (pb > Eps && eb > b.GridMaximum + Eps))) return;
+                // Grid charging needs a published dynamic price; a fixed tariff forbids it in every one of its slots.
+                if (gridCharge && (prices[slot].IsEstimated || prices[slot].IsFixedTariff || (pa > Eps && ea > a.GridMaximum + Eps) || (pb > Eps && eb > b.GridMaximum + Eps))) return;
                 if (power > Eps && grid / .25 > budget + Eps) return;
                 var penalty = gridCharge ? Math.Min(power * .25, Math.Max(0, grid)) * penaltyPerKwh : 0;
-                var cost = grid * (grid >= 0 ? (double)prices[slot].TotalPricePerKwh : (double)input.FeedInCompensationPerKwh) + penalty +
+                var cost = grid * (grid >= 0 ? importPrice[slot] : (double)input.FeedInCompensationPerKwh) + penalty +
                     Interpolate(costs[slot + 1], ga, gb, ea, eb) + (Math.Abs(pa) + Math.Abs(pb)) * 1e-9;
                 if (cost < best.Cost - 1e-10) best = new(pa, pb, cost);
             }
@@ -131,7 +142,7 @@ public sealed class JointBatteryPlanner
             var followsDemand = total < 0 && wa <= 0 && wb <= 0 &&
                 Math.Abs(net[i] / .25 + action.A + action.B) <= FullCoverToleranceKw;
             slots.Add(new(prices[i].TimeSlot, prices[i].TotalPricePerKwh, prices[i].Currency, prices[i].IsEstimated, source, targets, string.Empty, false,
-                pv[prices[i].TimeSlot], load[prices[i].TimeSlot]) { FollowsDemand = followsDemand });
+                pv[prices[i].TimeSlot], load[prices[i].TimeSlot]) { FollowsDemand = followsDemand, IsFixedTariff = prices[i].IsFixedTariff });
             currentA = afterA; currentB = afterB;
         }
         var plan = new JointBatteryPlan(input.NowUtc, input.Batteries, slots, input.MaximumGridImportWatts,

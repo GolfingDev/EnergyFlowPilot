@@ -20,8 +20,12 @@ public enum JointBatteryTickOutcome
 }
 
 /// <param name="PlanUnavailableReason">Why the planner has no plan (its blocked message), if it reported one.</param>
+/// <param name="GridChargeLockReason">
+/// Set while grid charging is forbidden right now (fixed tariff): a committed or planned grid charge is not executed,
+/// whatever the plan says, and the batteries run self-consumption instead.
+/// </param>
 public sealed record JointBatteryTickInput(DateTimeOffset NowUtc, JointBatterySlot? CommittedSlot, JointBatteryPlan? Plan,
-    string? PlanUnavailableReason);
+    string? PlanUnavailableReason, string? GridChargeLockReason = null);
 
 /// <param name="CommittedSlot">The committed slot after this tick (unchanged in the fallback).</param>
 /// <param name="DeviatingSlot">The fresh plan slot that deviates from the committed one.</param>
@@ -47,7 +51,11 @@ public static class JointBatteryTickSelector
     {
         var now = input.NowUtc;
         var plan = input.Plan;
-        if (JointBatterySlotCommitment.Active(input.CommittedSlot, now) is { } committed)
+        // A grid charge committed before the lock (tariff start, or a fixed tariff entered for today) ends now and not
+        // at the end of its quarter hour; the direction change to self-consumption goes through the coordinator.
+        var committedInput = input.GridChargeLockReason is not null && input.CommittedSlot?.ChargeSource == BatteryChargeSource.Grid
+            ? null : input.CommittedSlot;
+        if (JointBatterySlotCommitment.Active(committedInput, now) is { } committed)
         {
             if (JointBatterySlotCommitment.UpdatedTargets(committed, plan, now) is { } updated)
                 return new(JointBatteryTickOutcome.UpdatedTargets, CommandFrom(updated), updated, committed);
@@ -69,8 +77,10 @@ public static class JointBatteryTickSelector
         if (fallbackCause is null && slot is null) fallbackCause = "Der Plan enthaelt die aktuelle Viertelstunde nicht.";
         if (fallbackCause is null && slot!.IsPriceEstimated && slot.ChargeSource == BatteryChargeSource.Grid)
             fallbackCause = "Geschaetzte Preise erlauben keine Netzladung.";
+        if (fallbackCause is null && input.GridChargeLockReason is { } lockReason && slot!.ChargeSource == BatteryChargeSource.Grid)
+            fallbackCause = lockReason;
         if (fallbackCause is not null)
-            return new(JointBatteryTickOutcome.SelfConsumptionFallback, SelfConsumption(now, fallbackCause), input.CommittedSlot,
+            return new(JointBatteryTickOutcome.SelfConsumptionFallback, SelfConsumption(now, fallbackCause), committedInput,
                 FallbackCause: fallbackCause);
 
         return new(JointBatteryTickOutcome.NewCommitment, CommandFrom(slot!), slot);
@@ -81,6 +91,13 @@ public static class JointBatteryTickSelector
     /// this down to the measured house demand (never export), keeps every reserve, and turns it into PV charging when
     /// there is a surplus. No grid charging. Short validity: it is rebuilt every step until a plan is available again.
     /// </summary>
+    /// <summary>
+    /// Last check before the hardware: replaces any grid-charging command (plan, commitment or manual) by
+    /// self-consumption while <paramref name="lockReason"/> is set. Other commands pass unchanged.
+    /// </summary>
+    public static JointBatteryCommand WithoutGridCharging(JointBatteryCommand command, DateTimeOffset now, string? lockReason) =>
+        lockReason is not null && command.ChargeSource == BatteryChargeSource.Grid ? SelfConsumption(now, lockReason) : command;
+
     private static JointBatteryCommand SelfConsumption(DateTimeOffset now, string cause) =>
         new(-SelfConsumptionRequestWatts, -SelfConsumptionRequestWatts, null, now.AddSeconds(15),
             "Notbetrieb ohne gueltigen Plan: Hausbedarf aus den Akkus decken, PV-Ueberschuss speichern, keine Netzladung. Ursache: " + cause);

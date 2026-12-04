@@ -26,6 +26,7 @@ public sealed class ControllerDbInitializer
         await dbContext.Database.EnsureCreatedAsync(cancellationToken);
         await EnsureMissingTablesAsync(cancellationToken);
         await EnsurePerBatterySavingsAsync(cancellationToken);
+        await EnsureBatterySavingsColumnsAsync(cancellationToken);
         await EnsureLiveConsumptionSampleColumnsAsync(cancellationToken);
         await EnsureWeishauptEnergyColumnsAsync(cancellationToken);
         await EnsureEvTripColumnsAsync(cancellationToken);
@@ -55,6 +56,15 @@ CREATE TABLE IF NOT EXISTS "BatterySavingsByBattery" (
 INSERT OR IGNORE INTO "BatterySavingsByBattery" ("BatteryId", "MeasuredSeconds", "AccountingDate", "Currency", "GridChargedEnergyKwh", "GridChargeCost", "PvChargedEnergyKwh", "PvOpportunityCost", "DischargedEnergyKwh", "DischargeAvoidedCost", "NetSavings", "UpdatedAtUtc")
 SELECT 'victron', '0', "AccountingDate", "Currency", "GridChargedEnergyKwh", "GridChargeCost", "PvChargedEnergyKwh", "PvOpportunityCost", "DischargedEnergyKwh", "DischargeAvoidedCost", "NetSavings", "UpdatedAtUtc" FROM "BatterySavingsDailySummaries";
 """, token);
+    }
+
+    // Additive migration: the price basis of a savings day (fixed tariff, 2026-12-04). NULL keeps every existing day
+    // as it was calculated: with the dynamic supplier's prices.
+    private async Task EnsureBatterySavingsColumnsAsync(CancellationToken cancellationToken)
+    {
+        if (!await TableExistsAsync("BatterySavingsByBattery", cancellationToken)) return;
+        if ((await GetColumnNamesAsync("BatterySavingsByBattery", cancellationToken)).Contains("FixedPricePerKwh")) return;
+        await dbContext.Database.ExecuteSqlRawAsync("""ALTER TABLE "BatterySavingsByBattery" ADD COLUMN "FixedPricePerKwh" TEXT NULL;""", cancellationToken);
     }
 
     // Additive migration: the base state of charge answer per charging session (2026-11-03).

@@ -53,6 +53,7 @@ public static class SettingsDtoMapper
             victronMqttRuntimeStatus.LastSuccessfulMessageAtUtc)
         {
             ElectricityPriceProvider = status.ElectricityPriceProvider,
+            ActiveFixedTariff = status.ActiveFixedTariff,
             DecisionWorkerLastCompletedCycleStartedAtUtc = decisionWorkerRuntimeStatus?.LastCompletedCycleStartedAtUtc,
             VictronMqttMissingSettings = victronMqttRuntimeStatus.LastErrorMissingSettings
         };

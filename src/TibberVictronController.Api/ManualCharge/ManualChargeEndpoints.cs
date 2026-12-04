@@ -4,6 +4,7 @@ using TibberVictronController.Api.Configuration;
 using TibberVictronController.Business.Abstractions;
 using TibberVictronController.Business.Models;
 using TibberVictronController.Api.JointBattery;
+using TibberVictronController.Business.Prices;
 
 namespace TibberVictronController.Api.ManualCharge;
 
@@ -47,7 +48,10 @@ public static class ManualChargeEndpoints
     {
         var status = await ReadStatusAsync(controllerSettingStore, utcClock.UtcNow, cancellationToken);
 
-        return TypedResults.Ok(status);
+        return TypedResults.Ok(status with
+        {
+            BlockedReason = (await FixedTariffSettings.ReadAsync(controllerSettingStore, cancellationToken)).GridChargeLockReason(utcClock.UtcNow)
+        });
     }
 
     public static async Task<IResult> StartManualChargeAsync(
@@ -65,6 +69,8 @@ public static class ManualChargeEndpoints
     {
         if (await JointBatteryOwnership.BlocksLegacyAsync(controllerSettingStore, cancellationToken))
             return TypedResults.Conflict(new ManualChargeErrorDto("Die gemeinsame Akkusteuerung ist aktiv oder wird wiederhergestellt. Eine unabhaengige Victron-Ladung ist gesperrt."));
+        if ((await FixedTariffSettings.ReadAsync(controllerSettingStore, cancellationToken)).GridChargeLockReason(utcClock.UtcNow) is { } locked)
+            return TypedResults.Conflict(new ManualChargeErrorDto("Manuelle Ladung nicht moeglich. " + locked));
         if (request.DurationMinutes is < 1 or > 1440)
         {
             return TypedResults.BadRequest(new ManualChargeErrorDto("Die manuelle Ladedauer muss zwischen 1 und 1440 Minuten liegen."));

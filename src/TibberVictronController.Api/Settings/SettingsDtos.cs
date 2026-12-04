@@ -23,6 +23,9 @@ public sealed record ControllerStatusResponseDto(
 {
     public string ElectricityPriceProvider { get; init; } = "tibber";
 
+    /// <summary>The fixed tariff valid now (name, price, validity); null outside one.</summary>
+    public string? ActiveFixedTariff { get; init; }
+
     /// <summary>Start of the last completed decision cycle; lets the UI confirm that a saved setting was used.</summary>
     public DateTimeOffset? DecisionWorkerLastCompletedCycleStartedAtUtc { get; init; }
 

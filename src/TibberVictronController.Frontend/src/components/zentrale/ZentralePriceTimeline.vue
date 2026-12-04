@@ -10,7 +10,7 @@ import { clock, priceText, when } from './zentraleFormat';
  * solid, estimated and forecast prices dashed, so a forecast never looks like a published price.
  */
 type Kind = 'Past' | 'Published' | 'Estimated' | 'Forecast';
-interface PriceTimelineSlot { startsAtUtc: string; endsAtUtc: string; pricePerKwh: number; kind: Kind }
+interface PriceTimelineSlot { startsAtUtc: string; endsAtUtc: string; pricePerKwh: number; kind: Kind; isFixedTariff?: boolean }
 interface PriceTimelineDto { fromUtc: string; untilUtc: string; currency: string; forecastFromUtc: string | null; problem: string | null; slots: PriceTimelineSlot[] }
 
 const kindLabel: Record<Kind, string> = { Past: 'vergangen', Published: 'veröffentlicht', Estimated: 'geschätzt', Forecast: 'Prognose' };
@@ -29,6 +29,8 @@ const publishedUntil = computed(() => {
   return published.length ? published[published.length - 1].endsAtUtc : null;
 });
 const hasEstimated = computed(() => slots.value.some(s => s.kind === 'Estimated'));
+// Contract prices of a fixed tariff are neither published supplier prices nor a forecast.
+const hasFixed = computed(() => slots.value.some(s => s.isFixedTariff));
 
 async function load(): Promise<void> {
   try {
@@ -113,7 +115,7 @@ function build(): ChartConfiguration<'line'> {
             },
             label: (item: TooltipItem<'line'>) => {
               const slot = slots.value[item.dataIndex];
-              return slot ? ` ${priceText(slot.pricePerKwh, timeline.value?.currency)} · ${kindLabel[slot.kind]}` : '';
+              return slot ? ` ${priceText(slot.pricePerKwh, timeline.value?.currency)} · ${slot.isFixedTariff ? 'Festpreis (Festtarif)' : kindLabel[slot.kind]}` : '';
             }
           }
         }
@@ -161,6 +163,7 @@ watch(() => theme.global.name.value, () => { chart?.destroy(); chart = null; win
       <span><i class="line line--past" />vergangen</span>
       <span><i class="line" />veröffentlicht<template v-if="publishedUntil"> bis {{ when(publishedUntil) }}</template></span>
       <span v-if="hasEstimated"><i class="line line--dashed" />geschätzt</span>
+      <span v-if="hasFixed"><i class="line" />Festpreis im Festtarif-Zeitraum</span>
       <span v-if="timeline?.forecastFromUtc"><i class="line line--dashed" />Prognose ab {{ when(timeline.forecastFromUtc) }}</span>
     </p>
     <p v-if="timeline?.forecastFromUtc" class="z-note">

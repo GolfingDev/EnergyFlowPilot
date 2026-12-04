@@ -769,6 +769,23 @@ public sealed class BatteryForecastSimulatorTests
         Assert.All(result.Entries, entry => Assert.Equal(40m, entry.StateOfChargeAfterPercent));
     }
 
+    [Fact]
+    public void FixedTariffSlotsAreNeverGridChargedEvenBeforeExpensiveDynamicPrices()
+    {
+        // Eight fixed-tariff quarter hours at 0.10, then dynamic 0.60 with demand: without the fixed-tariff flag the
+        // cheap slots would be used for grid charging.
+        var prices = Enumerable.Repeat(0.10m, 8).Concat(Enumerable.Repeat(0.60m, 8)).ToArray();
+        var consumption = Enumerable.Repeat(0m, 8).Concat(Enumerable.Repeat(0.5m, 8)).ToArray();
+        var configuration = new BatteryConfiguration(10m, maximumChargePowerWatts: 4000, roundTripEfficiencyPercent: 100m);
+        IReadOnlyList<TibberPriceForecastSlot> Prices(bool fixedTariff) => CreatePriceForecast(prices)
+            .Select((slot, index) => slot with { IsFixedTariff = fixedTariff && index < 8 }).ToArray();
+        BatteryForecastResult Simulate(bool fixedTariff) => new BatteryForecastSimulator().Simulate(Prices(fixedTariff),
+            CreatePvForecast(new decimal[16]), CreateConsumptionForecast(consumption), new BatteryState(20m, ForecastStartsAtUtc), configuration, 0.08m);
+
+        Assert.Contains(Simulate(false).Entries, entry => entry.Decision.Instruction.ChargeSource == BatteryChargeSource.Grid);
+        Assert.DoesNotContain(Simulate(true).Entries.Take(8), entry => entry.Decision.Instruction.ChargeSource == BatteryChargeSource.Grid);
+    }
+
     private static IReadOnlyList<TibberPriceForecastSlot> CreatePriceForecast(params decimal[] prices)
     {
         return prices

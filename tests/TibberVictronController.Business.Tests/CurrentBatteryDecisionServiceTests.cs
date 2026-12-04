@@ -849,6 +849,67 @@ public sealed class CurrentBatteryDecisionServiceTests
             reason.Message.Contains("PV-Prognose nicht erreichbar.", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FixedTariffBlocksPlannedAndManualGridChargeAndEndsTheManualCharge(bool manual)
+    {
+        var config = new BatteryConfiguration(12m, maximumChargePowerWatts: 5000, roundTripEfficiencyPercent: 100m);
+        var settings = CreateSettingsStore(manual ? 2500 : 0, manual ? NowUtc.AddMinutes(30) : null);
+        await settings.SaveSettingAsync(new ControllerSetting(ControllerSettingDefaults.FixedTariffPeriodsKey,
+            """[{"name":"Stadtwerke Fix","pricePerKwh":0.30,"validFrom":"2026-05-01","validTo":"2026-05-31"}]""",
+            ControllerSettingSensitivity.Normal, NowUtc));
+        var service = CreateService(new CurrentBatteryDecisionServiceDependencies
+        {
+            UtcClock = new FixedUtcClock(NowUtc),
+            BatteryStateProvider = new FakeBatteryStateProvider(new BatteryState(40m, NowUtc)),
+            BatteryConfigurationProvider = new FakeBatteryConfigurationProvider(config),
+            CurrentSiteTelemetryProvider = new FakeCurrentSiteTelemetryProvider(new CurrentSiteTelemetry(800, 0, NowUtc, currentBatteryPowerWatts: 0)),
+            TibberPriceForecastProvider = new StaticTibberPriceForecastProvider(CreatePriceForecast(0.30m, 0.30m)),
+            BatteryForecastService = new StaticBatteryForecastService(CreatePlanForecast(config,
+                new BatteryDecisionInstruction(BatteryDecisionState.Charge, BatteryChargeSource.Grid), 1200, BatteryForecastRuleIds.PlannedGridCharge)),
+            ControllerSettingStore = settings,
+            DecisionLogRepository = new FakeDecisionLogRepository()
+        });
+
+        var result = await service.CalculateCurrentDecisionAsync();
+
+        Assert.Equal(BatteryDecisionState.Idle, result.Decision.Instruction.DecisionState);
+        Assert.Equal(0, result.Decision.TargetPowerWatts);
+        var reason = Assert.Single(result.Reasons, r => r.RuleName == CurrentBatteryDecisionRuleIds.FixedTariffGridChargeBlocked);
+        Assert.Contains("Stadtwerke Fix", reason.Message);
+        Assert.DoesNotContain(result.Reasons, r => r.RuleName == CurrentBatteryDecisionRuleIds.ManualGridCharge);
+        Assert.Contains("\"fixedTariff\"", result.InputSummaryJson);
+        // The manual charge is ended for good: it must not resume when the fixed tariff ends.
+        Assert.Equal("0", (await settings.GetSettingAsync(ControllerSettingDefaults.ManualChargePowerWattsKey))!.Value);
+    }
+
+    [Fact]
+    public async Task OutsideTheFixedTariffPlannedGridChargingStaysAllowed()
+    {
+        var config = new BatteryConfiguration(12m, maximumChargePowerWatts: 5000, roundTripEfficiencyPercent: 100m);
+        var settings = CreateSettingsStore();
+        await settings.SaveSettingAsync(new ControllerSetting(ControllerSettingDefaults.FixedTariffPeriodsKey,
+            """[{"name":"Fix ab Juni","pricePerKwh":0.30,"validFrom":"2026-06-01","validTo":null}]""", ControllerSettingSensitivity.Normal, NowUtc));
+        var service = CreateService(new CurrentBatteryDecisionServiceDependencies
+        {
+            UtcClock = new FixedUtcClock(NowUtc),
+            BatteryStateProvider = new FakeBatteryStateProvider(new BatteryState(40m, NowUtc)),
+            BatteryConfigurationProvider = new FakeBatteryConfigurationProvider(config),
+            CurrentSiteTelemetryProvider = new FakeCurrentSiteTelemetryProvider(new CurrentSiteTelemetry(800, 0, NowUtc, currentBatteryPowerWatts: 0)),
+            TibberPriceForecastProvider = new StaticTibberPriceForecastProvider(CreatePriceForecast(0.20m, 0.45m)),
+            BatteryForecastService = new StaticBatteryForecastService(CreatePlanForecast(config,
+                new BatteryDecisionInstruction(BatteryDecisionState.Charge, BatteryChargeSource.Grid), 1200, BatteryForecastRuleIds.PlannedGridCharge)),
+            ControllerSettingStore = settings,
+            DecisionLogRepository = new FakeDecisionLogRepository()
+        });
+
+        var result = await service.CalculateCurrentDecisionAsync();
+
+        Assert.Equal(BatteryChargeSource.Grid, result.Decision.Instruction.ChargeSource);
+        Assert.DoesNotContain(result.Reasons, r => r.RuleName == CurrentBatteryDecisionRuleIds.FixedTariffGridChargeBlocked);
+    }
+
     private static BatteryForecastResult CreatePlanForecast(
         BatteryConfiguration batteryConfiguration,
         BatteryDecisionInstruction instruction,

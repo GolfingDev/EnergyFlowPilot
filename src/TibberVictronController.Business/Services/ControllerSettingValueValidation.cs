@@ -16,6 +16,13 @@ internal static class ControllerSettingValueValidation
             throw new ArgumentException("Der Anbietername darf hoechstens 120 Zeichen enthalten.");
         if (key == ControllerSettingDefaults.TariffComparisonOffersKey)
             DynamicTariffComparisonCalculator.ParseOffers(value);
+        // Defence in depth: the settings service refuses this key, its own endpoint validates the periods the same way.
+        if (key == ControllerSettingDefaults.FixedTariffPeriodsKey)
+        {
+            var schedule = Prices.FixedTariffSchedule.Parse(value, Prices.FixedTariffSchedule.BerlinZone());
+            if (schedule.IsUnreadable) throw new ArgumentException("Die Festtarife sind kein gueltiges JSON.");
+            Prices.FixedTariffSchedule.Validate(schedule.Periods);
+        }
         if (key is ControllerSettingDefaults.E3dcRscpEnabledKey or ControllerSettingDefaults.JointBatteryEnabledKey or ControllerSettingDefaults.JointBatteryExecutionEnabledKey
                 or ControllerSettingDefaults.E3dcRespectReportedLimitsKey &&
             !bool.TryParse(value, out _))

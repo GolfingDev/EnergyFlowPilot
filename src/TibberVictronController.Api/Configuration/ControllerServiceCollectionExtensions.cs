@@ -157,6 +157,17 @@ public static class ControllerServiceCollectionExtensions
             provider.GetRequiredService<IEnergyQuarterHourRepository>(), provider.GetRequiredService<IHeatPumpEnergyHourRepository>(),
             provider.GetRequiredService<IEvChargingSessionRepository>(), provider.GetRequiredService<IControllerSettingStore>(),
             provider.GetRequiredService<IUtcClock>(), provider.GetRequiredService<EnergyCostReportService>())));
+        // Fixed tariffs (settings "Stromtarif & Prognosen > Festtarif") and the background revaluation of stored savings days.
+        services.AddScoped(provider => new TibberVictronController.Business.Prices.FixedTariffService(new TibberVictronController.Business.Prices.FixedTariffDependencies(
+            provider.GetRequiredService<IControllerSettingStore>(), provider.GetRequiredService<IUtcClock>(),
+            provider.GetRequiredService<IEnergyQuarterHourRepository>(), provider.GetRequiredService<IBatterySavingsRepository>())));
+        services.AddScoped(provider => new TibberVictronController.Business.Prices.FixedTariffRevaluationService(new TibberVictronController.Business.Prices.FixedTariffRevaluationDependencies(
+            provider.GetRequiredService<IBatterySavingsRepository>(), provider.GetRequiredService<IBatterySavingsAccountingService>(),
+            provider.GetRequiredService<IPublishedPriceArchive>(), provider.GetRequiredService<IControllerSettingStore>(),
+            provider.GetRequiredService<IUtcClock>())));
+        services.AddSingleton<TibberVictronController.Api.Prices.FixedTariffRevaluationTrigger>();
+        services.AddSingleton<TibberVictronController.Api.Prices.FixedTariffRevaluationState>();
+        services.AddHostedService<TibberVictronController.Api.Prices.FixedTariffRevaluationBackgroundService>();
         // Read-only partner API for FinancePilot; off without PartnerApi__Key and PartnerApi__ListenUrl in the environment.
         services.AddSingleton(new TibberVictronController.Api.Partner.PartnerApiOptions(configuration["PartnerApi:ListenUrl"], configuration["PartnerApi:Key"]));
         services.AddHostedService<TibberVictronController.Api.Partner.PartnerApiHostedService>();

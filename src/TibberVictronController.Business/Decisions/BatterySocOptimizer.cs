@@ -6,11 +6,13 @@ namespace TibberVictronController.Business.Decisions;
 /// One forecast slot as seen by the optimizer: price and the expected grid import before the battery acts.
 /// </summary>
 /// <param name="NetLoadKwh">Expected consumption minus expected PV yield; negative values are PV surplus.</param>
+/// <param name="IsFixedTariff">A fixed-tariff quarter hour: grid charging is forbidden there.</param>
 internal sealed record BatterySocOptimizationSlot(
     ForecastTimeSlot TimeSlot,
     decimal PricePerKwh,
     bool IsPriceEstimated,
-    decimal NetLoadKwh);
+    decimal NetLoadKwh,
+    bool IsFixedTariff = false);
 
 internal sealed class BatterySocOptimizationInput
 {
@@ -262,7 +264,8 @@ internal sealed class BatterySocOptimizer
                 configuration.MaximumDischargePowerWatts / 1000d * slotHours,
                 Math.Sqrt((double)(configuration.RoundTripEfficiencyPercent / 100m)),
                 // Grid charging is only planned on published prices; estimated slots may hold energy but never buy it.
-                slot.PricePerKwh >= 0m && !slot.IsPriceEstimated,
+                // A fixed tariff forbids it altogether.
+                slot.PricePerKwh >= 0m && !slot.IsPriceEstimated && !slot.IsFixedTariff,
                 (double)configuration.MinimumSavingsPerKwh,
                 (double)configuration.WearCostPerKwh,
                 (double)(configuration.TotalCapacityKwh * configuration.PlanningMinimumStateOfChargePercent / 100m));

@@ -44,6 +44,13 @@ to earlier periods.
 - **Feed-in:** measured export x the compensation of the period valid on the local day of the quarter hour.
 - **Total after compensation** = import cost + base fee - feed-in compensation; complete only when all parts are known.
 
+## Fixed tariff (2026-12-04)
+
+Inside a fixed-tariff period (`docs/20-domain/fixed-tariff.md`) every quarter hour is billed with the contract price,
+also retroactively: `EnergyCostReportService.GetPricedAsync` applies it when the quarter hours are read (report, day
+detail, cost split, partner API); the stored quarter hours keep the observed price. Base fee and feed-in compensation
+still come from the tariff periods above.
+
 ## Periods, key figures and comparison (step 3)
 
 `EnergyCostReportBuilder` (Business) builds the report; the endpoints only map DTOs.
@@ -214,7 +221,8 @@ were also exported to `backups/LiveConsumptionSamples-20261108-1622.csv.gz` on t
   last value.
 - All PV is assumed behind the E3/DC (internal and external inverter); the Victron has no PV of its own.
 - The price is the work price the decision log recorded for the quarter hour (the selected supplier at that time);
-  where the controller did not run, there is no price and the cost is partial. Tibber's base fee has no history in the
+  where the controller did not run, there is no price and the cost is partial. Inside a fixed tariff the contract
+  price applies to every quarter hour instead. Tibber's base fee has no history in the
   controller; it has to be entered as a tariff period.
 - Octopus (from 2026-11-12) prices on the intraday auction IDA1; the stored price is Octopus' own, so costs stay
   correct.

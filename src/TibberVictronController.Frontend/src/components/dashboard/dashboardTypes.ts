@@ -1,5 +1,7 @@
 export interface ControllerStatusResponseDto {
   electricityPriceProvider?: string;
+  /** "Name · price · validity" while a fixed tariff applies; null otherwise. */
+  activeFixedTariff?: string | null;
   status: string;
   knownSettingsCount: number;
   persistedSettingsCount: number;
@@ -139,6 +141,8 @@ export interface ManualChargeStatusResponseDto {
   powerKw: number;
   expiresAtUtc: string | null;
   remainingSeconds: number;
+  /** Why a manual grid charge cannot be started now (fixed tariff); null when it can. */
+  blockedReason?: string | null;
 }
 
 export interface ControllerSettingResponseDto {
@@ -195,6 +199,8 @@ export interface JointManualChargeDto {
   maximumPowerWatts: number;
   expiresAtUtc: string | null;
   lastResult: string | null;
+  /** Why a manual grid charge cannot be started now (fixed tariff); null when it can. */
+  blockedReason?: string | null;
 }
 export interface JointBatteryShadowDto {
   execution: { status: string; updatedAtUtc: string; ownsControl: boolean; victronTargetWatts: number; e3dcTargetWatts: number;

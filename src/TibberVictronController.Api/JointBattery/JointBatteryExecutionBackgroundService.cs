@@ -4,6 +4,7 @@ using TibberVictronController.Api.Configuration;
 using TibberVictronController.Business.Abstractions;
 using TibberVictronController.Business.Decisions;
 using TibberVictronController.Business.Models;
+using TibberVictronController.Business.Prices;
 
 namespace TibberVictronController.Api.JointBattery;
 
@@ -157,6 +158,10 @@ public sealed class JointBatteryExecutionBackgroundService(IServiceScopeFactory 
                 await LogAsync(services, cycle.Token);
                 return;
             }
+            // Last check before the hardware, independent of how the command came about: no grid charging while a
+            // fixed tariff applies (operator 2026-12-04), even if a plan, commitment or manual charge still asks for it.
+            command = JointBatteryTickSelector.WithoutGridCharging(command, selectedAt,
+                (await FixedTariffSettings.ReadAsync(settings, cycle.Token)).GridChargeLockReason(selectedAt));
 
             if (!pending) await SaveRecoveryAsync(settings, clock, true, cycle.Token);
             ownership.JointControlActive = true;
@@ -234,9 +239,16 @@ public sealed class JointBatteryExecutionBackgroundService(IServiceScopeFactory 
             await FinishCircuitTestAsync(services, circuitTestStore, "Sicherungstest nach Ablauf der gewaehlten Dauer beendet; die Planung steuert die Akkus wieder.", token);
         }
 
+        // A fixed tariff forbids grid charging; read once here for the manual charge and the plan selection.
+        var gridChargeLock = (await FixedTariffSettings.ReadAsync(settings, token)).GridChargeLockReason(clock.UtcNow);
+
         // An operator's manual charge replaces the plan; when it ends, this same tick falls back to the plan.
         var manualStore = new JointManualChargeStore(settings, clock);
-        if (await manualStore.ReadAsync(token) is { } manual)
+        var manual = await manualStore.ReadAsync(token);
+        if (manual is not null && gridChargeLock is not null)
+            // Ended for good (not paused): it must not resume unnoticed when the fixed tariff ends.
+            await FinishManualChargeAsync(services, manualStore, "Manuelle Ladung beendet. " + gridChargeLock, token);
+        else if (manual is not null)
         {
             // Taken before the manual step, which may read the devices first: earlier is the stricter side for the
             // maximum selection age, and the manual command is valid for 15 s from its own later timestamp.
@@ -249,7 +261,7 @@ public sealed class JointBatteryExecutionBackgroundService(IServiceScopeFactory 
         // One timestamp for selecting the command and for judging its validity later in this tick.
         var selectedAt = clock.UtcNow;
         var selection = JointBatteryTickSelector.Select(new(selectedAt, state.CommittedSlot, runtime?.Plan,
-            runtime is { Status: "Blocked" } ? runtime.Message : null));
+            runtime is { Status: "Blocked" } ? runtime.Message : null, gridChargeLock));
         state.CommittedSlot = selection.CommittedSlot;
         switch (selection.Outcome)
         {

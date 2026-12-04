@@ -44,7 +44,8 @@ public sealed class BatteryForecastSimulator
                     priceSlot.TimeSlot,
                     priceSlot.TotalPricePerKwh,
                     priceSlot.IsEstimated,
-                    consumptionSlotsByTime[priceSlot.TimeSlot].ExpectedConsumptionKwh - pvSlotsByTime[priceSlot.TimeSlot].ExpectedPvYieldKwh))
+                    consumptionSlotsByTime[priceSlot.TimeSlot].ExpectedConsumptionKwh - pvSlotsByTime[priceSlot.TimeSlot].ExpectedPvYieldKwh,
+                    priceSlot.IsFixedTariff))
                 .ToArray(),
             InitialEnergyKwh = batteryConfiguration.TotalCapacityKwh * initialBatteryState.StateOfChargePercent / 100m,
             PrepaidGridEnergyKwh = prepaidGridEnergyKwh,

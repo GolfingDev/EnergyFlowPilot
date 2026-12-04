@@ -1,4 +1,5 @@
 using TibberVictronController.Business.Models;
+using TibberVictronController.Business.Prices;
 
 namespace TibberVictronController.Business.Decisions;
 
@@ -23,5 +24,18 @@ public static class JointBatteryContinuationEstimator
         // Net daily demand leaves room for forecast PV. Both batteries share this single energy budget.
         var demand = Math.Max(0, followingDay.Sum(p => p.ConsumptionKwh - p.PvKwh));
         return new(Math.Max(0, median) * .85m, demand, median, daily.Length);
+    }
+
+    /// <summary>
+    /// When the horizon ends inside a fixed tariff, energy kept beyond it only replaces imports at the contract price.
+    /// The value is capped below that price (same 15 % discount), so the batteries are not held back inside the fixed
+    /// tariff for supposedly dearer hours (operator 2026-12-04); a dynamic period after the tariff is part of the
+    /// horizon and priced there.
+    /// </summary>
+    public static JointBatteryContinuation? WithinFixedTariff(JointBatteryContinuation? continuation, FixedTariffPeriod? periodAtHorizonEnd)
+    {
+        if (continuation is null || periodAtHorizonEnd is null) return continuation;
+        var cap = periodAtHorizonEnd.PricePerKwh * .85m;
+        return continuation.ValuePerDeliveredKwh <= cap ? continuation : continuation with { ValuePerDeliveredKwh = cap };
     }
 }

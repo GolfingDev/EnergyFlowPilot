@@ -34,6 +34,8 @@ public sealed class AuthenticationTests
     [InlineData("POST", "/api/joint-battery/manual-charge")]
     [InlineData("PUT", "/api/settings/victron.dryRun")]
     [InlineData("DELETE", "/api/manual-charge")]
+    [InlineData("PUT", "/api/electricity-prices/fixed-tariffs")]
+    [InlineData("POST", "/api/electricity-prices/fixed-tariffs/preview")]
     public async Task ViewerCannotChangeAnything(string method, string path)
     {
         var (status, passed) = await RunGuardAsync(method, path, User(AppRoles.Viewer));

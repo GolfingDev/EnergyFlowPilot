@@ -76,7 +76,7 @@ public static class DashboardSummaryDtoMapper
                 slot.ExpectedPvYieldKwh,
                 slot.ExpectedConsumptionKwh,
                 ToName(slot.Category),
-                slot.IsPriceEstimated)).ToArray(),
+                slot.IsPriceEstimated) { IsFixedTariff = slot.IsFixedTariff }).ToArray(),
             summary.PlanSegments.Select(segment => new DashboardPlanSegmentDto(
                 segment.StartsAtUtc,
                 segment.EndsAtUtc,
@@ -90,6 +90,8 @@ public static class DashboardSummaryDtoMapper
                 segment.RuleId,
                 segment.Reason)).ToArray()) {
                 PriceSource = summary.PriceSource, SupplierName = summary.SupplierName,
+                FixedTariff = summary.FixedTariff is { } fixedTariff
+                    ? new DashboardFixedTariffDto(fixedTariff.Name, fixedTariff.PricePerKwh, fixedTariff.ValidFrom, fixedTariff.ValidTo) : null,
                 Overview = summary.Overview is not { } overview ? null : new DashboardDecisionOverviewDto(
                     ToName(overview.Category), overview.Reason, overview.PricePerKwh, overview.Currency,
                     overview.Next is not { } next ? null : new DashboardNextDecisionDto(next.StartsAtUtc, ToName(next.Category),
@@ -152,7 +154,10 @@ public sealed record DashboardSummaryDto(
     public DashboardDecisionOverviewDto? Overview { get; init; }
     public string? PriceSource { get; init; }
     public string? SupplierName { get; init; }
+    public DashboardFixedTariffDto? FixedTariff { get; init; }
 }
+/// <summary>The fixed tariff valid now: contract name, gross work price (EUR/kWh) and validity (local days, end inclusive).</summary>
+public sealed record DashboardFixedTariffDto(string Name, decimal PricePerKwh, DateOnly ValidFrom, DateOnly? ValidTo);
 public sealed record DashboardDecisionOverviewDto(string Category, string Reason, decimal? PricePerKwh, string? Currency, DashboardNextDecisionDto? Next);
 public sealed record DashboardNextDecisionDto(DateTimeOffset StartsAtUtc, string Category, string Reason, decimal PricePerKwh, string Currency, bool IsPriceEstimated);
 
@@ -196,7 +201,10 @@ public sealed record DashboardPlanSlotDto(
     decimal ExpectedPvYieldKwh,
     decimal ExpectedConsumptionKwh,
     string Category,
-    bool IsPriceEstimated);
+    bool IsPriceEstimated)
+{
+    public bool IsFixedTariff { get; init; }
+}
 
 public sealed record DashboardPlanSegmentDto(
     DateTimeOffset StartsAtUtc,

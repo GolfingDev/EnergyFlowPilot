@@ -25,6 +25,26 @@ public sealed class SupplementaryGridChargeHardwareTests
         Assert.Equal(CurrentBatteryDecisionRuleIds.SupplementaryTelemetryMissing, (await safety.CheckAsync(default))?.RuleName);
     }
 
+    [Fact]
+    public async Task FixedTariffStopsAVictronGridChargeAtTheHardwareBoundaryResolvedFromDependencyInjection()
+    {
+        var store = new Settings();
+        await store.Set(ControllerSettingDefaults.FixedTariffPeriodsKey,
+            """[{"name":"Stadtwerke Fix","pricePerKwh":0.30,"validFrom":"2026-10-01","validTo":null}]""");
+        var services = new ServiceCollection().AddLogging().AddSingleton<IUtcClock>(new Clock()).AddSingleton<IControllerSettingStore>(store)
+            .AddSingleton<TibberVictronController.Dal.HagerEnergy.HagerEnergyTelemetrySnapshotStore>()
+            .AddScoped<TibberVictronController.Dal.HagerEnergy.DatabaseHagerEnergySettingsProvider>().AddSingleton<SupplementaryGridChargeGuard>()
+            .AddScoped<ISupplementaryGridChargeSafety, SupplementaryGridChargeSafety>().BuildServiceProvider();
+        await using (services)
+        {
+            await using var scope = services.CreateAsyncScope();
+            var reason = await scope.ServiceProvider.GetRequiredService<ISupplementaryGridChargeSafety>().CheckAsync(default);
+
+            Assert.Equal(CurrentBatteryDecisionRuleIds.FixedTariffGridChargeBlocked, reason?.RuleName);
+            Assert.Contains("Stadtwerke Fix", reason!.Message);
+        }
+    }
+
     [Theory]
     [InlineData("externalEss")]
     [InlineData("normalEss")]

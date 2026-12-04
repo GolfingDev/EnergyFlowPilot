@@ -15,7 +15,9 @@ public sealed class EfPublishedPriceArchive(ControllerDbContext dbContext) : IPu
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(source)) throw new ArgumentException("Die Preisquelle muss angegeben werden.", nameof(source));
-        var slots = publishedSlots.Where(slot => !slot.IsEstimated)
+        // Fixed-tariff prices are no supplier publication: they come from the contract settings, which stay the single
+        // source (a later correction of the contract applies without stale archived copies).
+        var slots = publishedSlots.Where(slot => !slot.IsEstimated && !slot.IsFixedTariff)
             .GroupBy(slot => (slot.Currency, slot.TimeSlot.StartsAtUtc)).Select(group => group.Last()).ToArray();
         if (slots.Length == 0) return;
         var from = slots.Min(slot => slot.TimeSlot.StartsAtUtc);

@@ -19,7 +19,8 @@ public static class PriceForecastEndpoints
     {
         var view = await timeline.GetAsync(cancellationToken);
         return TypedResults.Ok(new PriceTimelineDto(view.FromUtc, view.UntilUtc, "EUR", view.Timeline.ForecastFromUtc, view.Problem,
-            view.Timeline.Slots.Select(slot => new PriceTimelineSlotDto(slot.StartsAtUtc, slot.EndsAtUtc, Math.Round(slot.PricePerKwh, 4), slot.Kind.ToString())).ToArray()));
+            view.Timeline.Slots.Select(slot => new PriceTimelineSlotDto(slot.StartsAtUtc, slot.EndsAtUtc, Math.Round(slot.PricePerKwh, 4), slot.Kind.ToString())
+                { IsFixedTariff = slot.IsFixedTariff }).ToArray()));
     }
 
     private static async Task<IResult> GetAsync(IPriceForecastSnapshotRepository repository, PriceForecastShadowState state, IControllerSettingStore settings,
@@ -40,7 +41,11 @@ public static class PriceForecastEndpoints
 }
 
 /// <summary>Kind: "Past", "Published", "Estimated" or "Forecast" (exchange forecast converted to the tariff).</summary>
-public sealed record PriceTimelineSlotDto(DateTimeOffset StartsAtUtc, DateTimeOffset EndsAtUtc, double PricePerKwh, string Kind);
+public sealed record PriceTimelineSlotDto(DateTimeOffset StartsAtUtc, DateTimeOffset EndsAtUtc, double PricePerKwh, string Kind)
+{
+    /// <summary>The contract price of a fixed tariff.</summary>
+    public bool IsFixedTariff { get; init; }
+}
 
 public sealed record PriceTimelineDto(DateTimeOffset FromUtc, DateTimeOffset UntilUtc, string Currency, DateTimeOffset? ForecastFromUtc, string? Problem,
     IReadOnlyList<PriceTimelineSlotDto> Slots);

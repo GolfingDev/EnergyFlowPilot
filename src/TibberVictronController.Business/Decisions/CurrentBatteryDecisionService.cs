@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using TibberVictronController.Business.Abstractions;
 using TibberVictronController.Business.Models;
+using TibberVictronController.Business.Prices;
 
 namespace TibberVictronController.Business.Decisions;
 
@@ -62,6 +63,14 @@ public sealed class CurrentBatteryDecisionService : ICurrentBatteryDecisionServi
         var batteryState = batteryStateResult.BatteryState;
         var siteTelemetry = siteTelemetryResult.SiteTelemetry;
         var manualChargeOverride = await TryGetManualChargeOverrideAsync(decidedAtUtc, batteryConfiguration, cancellationToken);
+        if (manualChargeOverride is not null &&
+            (await FixedTariffSettings.ReadAsync(dependencies.ControllerSettingStore, cancellationToken)).GridChargeLockReason(decidedAtUtc) is not null)
+        {
+            // A fixed tariff forbids grid charging: the manual charge ends for good (it must not resume when the tariff
+            // ends) and the normal decision below takes over; SaveDecisionAsync records the reason with every decision.
+            await EndManualChargeAsync(decidedAtUtc, cancellationToken);
+            manualChargeOverride = null;
+        }
         if (manualChargeOverride is not null)
         {
             return await SaveDecisionAsync(
@@ -534,6 +543,14 @@ public sealed class CurrentBatteryDecisionService : ICurrentBatteryDecisionServi
         return Math.Max(0, latestDecision.Decision.TargetPowerWatts);
     }
 
+    private async Task EndManualChargeAsync(DateTimeOffset decidedAtUtc, CancellationToken cancellationToken)
+    {
+        await dependencies.ControllerSettingStore.SaveSettingAsync(new ControllerSetting(ControllerSettingDefaults.ManualChargePowerWattsKey,
+            "0", ControllerSettingSensitivity.Normal, decidedAtUtc), cancellationToken);
+        await dependencies.ControllerSettingStore.SaveSettingAsync(new ControllerSetting(ControllerSettingDefaults.ManualChargeExpiresAtUtcKey,
+            DateTimeOffset.UnixEpoch.ToString("O", CultureInfo.InvariantCulture), ControllerSettingSensitivity.Normal, decidedAtUtc), cancellationToken);
+    }
+
     private async Task<ManualChargeOverride?> TryGetManualChargeOverrideAsync(
         DateTimeOffset decidedAtUtc,
         BatteryConfiguration batteryConfiguration,
@@ -816,12 +833,22 @@ public sealed class CurrentBatteryDecisionService : ICurrentBatteryDecisionServi
     {
         // Every save observes the secondary battery so the interlock survives scoped decision services and idle cycles.
         var gridChargeBlock = dependencies.GridChargeGuard.Evaluate(siteTelemetry, decidedAtUtc);
+        // The fixed-tariff lock applies to every grid charge (forecast, manual, export absorption) at this single exit,
+        // independent of how the decision came about (operator 2026-12-04).
+        var fixedTariffLock = (await FixedTariffSettings.ReadAsync(dependencies.ControllerSettingStore, cancellationToken)).GridChargeLockReason(decidedAtUtc);
         if (decision.Instruction is { DecisionState: BatteryDecisionState.Charge, ChargeSource: BatteryChargeSource.Grid })
         {
             if (siteTelemetry.MeasuredAtUtc < decidedAtUtc.Subtract(SiteTelemetryMaxAge))
                 gridChargeBlock = new BatteryDecisionReason(CurrentBatteryDecisionRuleIds.StaleSiteTelemetry,
                     "Netzladung gesperrt: Die Live-Telemetrie ist zu alt, auch eine manuelle Ladung darf ohne aktuelle Messwerte nicht starten.");
-            if (gridChargeBlock is not null)
+            if (fixedTariffLock is not null)
+            {
+                decision = new CurrentBatteryDecision(new BatteryDecisionInstruction(BatteryDecisionState.Idle, null), 0);
+                reasons = gridChargeBlock is null
+                    ? new[] { new BatteryDecisionReason(CurrentBatteryDecisionRuleIds.FixedTariffGridChargeBlocked, fixedTariffLock) }
+                    : new[] { new BatteryDecisionReason(CurrentBatteryDecisionRuleIds.FixedTariffGridChargeBlocked, fixedTariffLock), gridChargeBlock };
+            }
+            else if (gridChargeBlock is not null)
             {
                 decision = new CurrentBatteryDecision(new BatteryDecisionInstruction(BatteryDecisionState.Idle, null), 0);
                 reasons = new[] { gridChargeBlock };
@@ -849,7 +876,8 @@ public sealed class CurrentBatteryDecisionService : ICurrentBatteryDecisionServi
         var inputSummaryJson = JsonSerializer.Serialize(new
         {
             GridChargeEnergyCredit = gridCredit,
-            ElectricityPriceProvider = dependencies.TibberPriceForecastProvider.Source,
+            // Prices logged during a fixed tariff are contract prices, not the supplier's: keep them out of its history.
+            ElectricityPriceProvider = fixedTariffLock is not null ? FixedTariffSchedule.SourceId : dependencies.TibberPriceForecastProvider.Source,
             BatteryStateOfChargePercent = batteryState.StateOfChargePercent,
             BatteryMeasuredAtUtc = batteryState.MeasuredAtUtc,
             CurrentGridImportWatts = siteTelemetry.CurrentGridImportWatts,

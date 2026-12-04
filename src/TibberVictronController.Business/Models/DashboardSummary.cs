@@ -33,8 +33,11 @@ public sealed record DashboardSummary(
     IReadOnlyList<DashboardPlanSegment> PlanSegments)
 {
     public DashboardDecisionOverview? Overview { get; init; }
+    /// <summary>The configured dynamic supplier, or "fixedTariff" while a fixed tariff applies.</summary>
     public string? PriceSource { get; init; }
     public string? SupplierName { get; init; }
+    /// <summary>The fixed tariff valid now, if any; its price is the current price.</summary>
+    public Prices.FixedTariffPeriod? FixedTariff { get; init; }
 }
 
 public sealed record DashboardNextDecision(DateTimeOffset StartsAtUtc, DashboardActionCategory Category, string Reason,
@@ -82,7 +85,11 @@ public sealed record DashboardPlanSlot(
     decimal ExpectedPvYieldKwh,
     decimal ExpectedConsumptionKwh,
     DashboardActionCategory Category,
-    bool IsPriceEstimated = false);
+    bool IsPriceEstimated = false)
+{
+    /// <summary>The contract price of a fixed tariff applies to this quarter hour (shown as "Festpreis").</summary>
+    public bool IsFixedTariff { get; init; }
+}
 
 /// <summary>
 /// Consecutive plan slots with the same action, summarised with the values needed to explain the step.

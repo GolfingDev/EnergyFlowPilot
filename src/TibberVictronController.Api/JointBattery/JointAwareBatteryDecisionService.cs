@@ -26,7 +26,8 @@ public sealed class JointAwareBatteryDecisionService(IServiceProvider services) 
         var decision = new CurrentBatteryDecision(new(target > 0 ? BatteryDecisionState.Charge : target < 0 ? BatteryDecisionState.Discharge : BatteryDecisionState.Idle,
             target > 0 ? slot?.ChargeSource ?? BatteryChargeSource.Grid : null), Math.Abs(target));
         var summary = JsonSerializer.Serialize(new { ControlSource = "JointBattery",
-            ElectricityPriceProvider = plan?.PriceSource,
+            // Contract prices of a fixed tariff are kept out of the dynamic supplier's price history.
+            ElectricityPriceProvider = slot?.IsFixedTariff == true ? Business.Prices.FixedTariffSchedule.SourceId : plan?.PriceSource,
             IsPriceEstimated = slot?.IsPriceEstimated ?? true, Execution = execution });
         return new(now, now, now.AddSeconds(5), decision, new(mqtt.BatterySocPercent.Value, mqtt.BatterySocMeasuredAtUtc.Value),
             new((int)mqtt.GridPowerWatts.Value, 0, mqtt.GridPowerMeasuredAtUtc.Value, (int?)mqtt.BatteryPowerWatts), slot?.PricePerKwh, slot?.Currency,

@@ -1,11 +1,16 @@
 using TibberVictronController.Business.Abstractions;
 using TibberVictronController.Business.Decisions;
 using TibberVictronController.Business.Models;
+using TibberVictronController.Business.Prices;
 
 namespace TibberVictronController.Api.JointBattery;
 
 public sealed record JointManualChargeDto(bool IsActive, decimal TargetKwh, decimal ChargedKwh, int MaximumPowerWatts,
-    DateTimeOffset? ExpiresAtUtc, string? LastResult);
+    DateTimeOffset? ExpiresAtUtc, string? LastResult)
+{
+    /// <summary>Why a manual grid charge cannot be started right now (fixed tariff), shown next to the start button.</summary>
+    public string? BlockedReason { get; init; }
+}
 
 public sealed record JointManualChargeRequestDto(decimal TargetKwh, decimal? MaximumPowerKw);
 
@@ -22,6 +27,8 @@ public sealed class JointManualChargeService(IControllerSettingStore settings, I
             return "Die manuelle Ladung beider Akkus benoetigt die eingeschaltete gemeinsame Steuerung ohne globalen Shadow-Modus.";
         if (await new JointCircuitTestStore(settings, clock).ReadEndAsync(token) is { } testEnd && clock.UtcNow < testEnd)
             return "Waehrend des Sicherungstests ist keine manuelle Ladung moeglich.";
+        if ((await FixedTariffSettings.ReadAsync(settings, token)).GridChargeLockReason(clock.UtcNow) is { } locked)
+            return "Manuelle Ladung nicht moeglich. " + locked;
         if (request.TargetKwh is <= 0 or > 100)
             return "Die Lademenge muss groesser 0 und hoechstens 100 kWh sein.";
         if (request.MaximumPowerKw is { } kw && kw is <= 0 or > 50)
@@ -42,11 +49,12 @@ public sealed class JointManualChargeService(IControllerSettingStore settings, I
 
     public async Task<JointManualChargeDto> GetStatusAsync(CancellationToken token)
     {
+        var blocked = (await FixedTariffSettings.ReadAsync(settings, token)).GridChargeLockReason(clock.UtcNow);
         var request = await Store.ReadAsync(token);
-        if (request is null) return new(false, 0, 0, 0, null, state.ManualChargeResult);
+        if (request is null) return new(false, 0, 0, 0, null, state.ManualChargeResult) { BlockedReason = blocked };
         var live = state.LastLive;
         var charged = request.BaselineKwh is { } baseline && live is not null
             ? Math.Max(0, JointManualCharge.StoredEnergyKwh(live.Batteries) - baseline) : 0;
-        return new(true, request.TargetKwh, Math.Round(charged, 2), request.MaximumPowerWatts, request.ExpiresAtUtc, null);
+        return new(true, request.TargetKwh, Math.Round(charged, 2), request.MaximumPowerWatts, request.ExpiresAtUtc, null) { BlockedReason = blocked };
     }
 }

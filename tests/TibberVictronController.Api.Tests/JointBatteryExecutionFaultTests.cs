@@ -171,6 +171,41 @@ public sealed class JointBatteryExecutionFaultTests
         Assert.Single(Errors(rig));
     }
 
+    private const string FixedTariffDay = """[{"name":"Stadtwerke Fix","pricePerKwh":0.30,"validFrom":"2026-10-23","validTo":"2026-10-23"}]""";
+
+    [Fact]
+    public async Task FixedTariffNeverLetsAPlannedGridChargeReachTheBatteries()
+    {
+        var rig = await Rig.CreateAsync(fixedTariffs: FixedTariffDay);
+
+        for (var i = 0; i < 5; i++) await rig.RunAsync();
+
+        Assert.DoesNotContain(rig.Hardware.Commands, command => command.StartsWith("E3dc:ChargeGrid", StringComparison.Ordinal));
+        Assert.DoesNotContain(rig.Hardware.Commands, command => command.StartsWith("Victron:", StringComparison.Ordinal) && int.Parse(command[8..]) > 0);
+        Assert.Contains(rig.Events.Saved, e => e.Category == "JointBatteryFallback" && e.Details?.Contains("Stadtwerke Fix", StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
+    public async Task TariffStartEndsARunningGridChargeAndAManualChargeAtOnce()
+    {
+        var rig = await Rig.CreateAsync(plan: false);
+        rig.State.CommittedSlot = new(new ForecastTimeSlot(Start.AddMinutes(-5), Start.AddMinutes(10)), 0.18m, "EUR",
+            false, BatteryChargeSource.Grid, [new("victron", 1000, 50, 52), new("e3dc", 500, 50, 51)], "Festgeschriebene Netzladung", false);
+        var manual = new JointManualChargeStore(rig.Settings, rig.Clock);
+        await manual.StartAsync(2m, 2000, CancellationToken.None);
+        // The fixed tariff is entered while both are running (the tick reads the settings fresh).
+        await rig.Settings.SaveSettingAsync(new(ControllerSettingDefaults.FixedTariffPeriodsKey, FixedTariffDay, ControllerSettingSensitivity.Normal, Start));
+
+        await rig.RunAsync();
+
+        Assert.Null(await manual.ReadAsync(CancellationToken.None));
+        Assert.Contains("Festtarif", rig.State.ManualChargeResult);
+        Assert.Contains(rig.Events.Saved, e => e.Category == "JointBatteryManualCharge" && e.Message.Contains("Stadtwerke Fix", StringComparison.Ordinal));
+        Assert.Null(rig.State.CommittedSlot);
+        Assert.DoesNotContain(rig.Hardware.Commands, command => command.StartsWith("E3dc:ChargeGrid", StringComparison.Ordinal));
+        Assert.DoesNotContain(rig.Hardware.Commands, command => command.StartsWith("Victron:", StringComparison.Ordinal) && int.Parse(command[8..]) > 0);
+    }
+
     private static List<OperationalEvent> Errors(Rig rig) => rig.Events.Saved.Where(e => e.Severity == "Error").ToList();
 
     private sealed class Rig
@@ -180,8 +215,9 @@ public sealed class JointBatteryExecutionFaultTests
         internal required JointBatteryExecutionState State { get; init; }
         internal required Events Events { get; init; }
         internal required JointBatteryExecutionBackgroundService Worker { get; init; }
+        internal required Settings Settings { get; init; }
 
-        internal static async Task<Rig> CreateAsync(bool plan = true)
+        internal static async Task<Rig> CreateAsync(bool plan = true, string? fixedTariffs = null)
         {
             var clock = new MovingClock();
             var settings = new Settings();
@@ -194,6 +230,8 @@ public sealed class JointBatteryExecutionFaultTests
                 (ControllerSettingDefaults.JointBatteryPhase2LimitKey, "14720"), (ControllerSettingDefaults.JointBatteryPhase3LimitKey, "14720"),
                 (ControllerSettingDefaults.JointBatteryVictronInputLimitKey, "14720") })
                 await settings.SaveSettingAsync(new(key, value, ControllerSettingSensitivity.Normal, Start));
+            if (fixedTariffs is not null)
+                await settings.SaveSettingAsync(new(ControllerSettingDefaults.FixedTariffPeriodsKey, fixedTariffs, ControllerSettingSensitivity.Normal, Start));
             var runtime = new JointBatteryRuntimeState();
             if (plan)
             {
@@ -215,7 +253,7 @@ public sealed class JointBatteryExecutionFaultTests
                 .AddSingleton<IDecisionLogRepository>(new DecisionLog()).BuildServiceProvider();
             var worker = new JointBatteryExecutionBackgroundService(services.GetRequiredService<IServiceScopeFactory>(), state,
                 new VictronSetpointRefreshState(), NullLogger<JointBatteryExecutionBackgroundService>.Instance, new Watchdog());
-            return new Rig { Clock = clock, Hardware = hardware, State = state, Events = events, Worker = worker };
+            return new Rig { Clock = clock, Hardware = hardware, State = state, Events = events, Worker = worker, Settings = settings };
         }
 
         /// <summary>One loop iteration one second after the previous one, like the service loop.</summary>

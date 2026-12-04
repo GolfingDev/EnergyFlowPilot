@@ -63,6 +63,8 @@ public sealed class ControllerSettingsService : IControllerSettingsService
             throw new ArgumentException("Der Verteilschluessel wird auf der Seite Stromkosten & Verbrauch gepflegt.", nameof(key));
         if (definition.Key == ControllerSettingDefaults.ElectricityTariffPeriodsKey)
             throw new ArgumentException("Die Tarifzeitraeume werden auf der Seite Stromkosten & Verbrauch gepflegt.", nameof(key));
+        if (definition.Key == ControllerSettingDefaults.FixedTariffPeriodsKey)
+            throw new ArgumentException("Festtarife werden in den Einstellungen unter Stromtarif & Prognosen > Festtarif gepflegt.", nameof(key));
         if (definition.Key.StartsWith(ControllerSettingDefaults.EnergyHistoryPrefix, StringComparison.Ordinal))
             throw new ArgumentException("Der Fortschritt des Energieverlaufs wird vom Controller selbst gefuehrt.", nameof(key));
         if (definition.Key.StartsWith(ControllerSettingDefaults.BmwCarDataSessionPrefix, StringComparison.Ordinal))
@@ -120,7 +122,12 @@ public sealed class ControllerSettingsService : IControllerSettingsService
             utcClock.UtcNow)
         {
             ElectricityPriceProvider = persistedSettings.FirstOrDefault(s =>
-                s.Key == ControllerSettingDefaults.ElectricityPriceProviderKey)?.Value ?? "tibber"
+                s.Key == ControllerSettingDefaults.ElectricityPriceProviderKey)?.Value ?? "tibber",
+            ActiveFixedTariff = Prices.FixedTariffSchedule.Parse(persistedSettings.FirstOrDefault(s =>
+                    s.Key == ControllerSettingDefaults.FixedTariffPeriodsKey)?.Value, Prices.FixedTariffSettings.BerlinZone)
+                .PeriodAt(utcClock.UtcNow) is { } active
+                ? $"{active.Name} · {Prices.FixedTariffSchedule.CentText(active.PricePerKwh)} · {Prices.FixedTariffSchedule.Describe(active)}"
+                : null
         };
     }
 

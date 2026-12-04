@@ -43,6 +43,29 @@ INSERT INTO "BatterySavingsDailySummaries" VALUES ('2026-05-03', 'EUR', '1', '0.
     }
 
     [Fact]
+    public async Task FixedTariffPriceBasisColumnIsAddedToExistingDatabasesAndRoundTrips()
+    {
+        await using var db = CreateDbContext();
+        var initializer = new ControllerDbInitializer(db);
+        await initializer.InitializeAsync(SeededAtUtc);
+        var repository = new EfBatterySavingsRepository(db);
+        var day = new DateOnly(2026, 5, 3);
+        await repository.SaveDailySummaryAsync(CreateSavingsSummary(day, .2m, .8m));
+        // A database from before the fixed tariff: the column does not exist yet.
+        await db.Database.ExecuteSqlRawAsync("""ALTER TABLE "BatterySavingsByBattery" DROP COLUMN "FixedPricePerKwh";""");
+
+        await initializer.InitializeAsync(SeededAtUtc);
+        await initializer.InitializeAsync(SeededAtUtc); // Repeated start: nothing to add any more.
+        var query = new BatterySavingsQuery { StartDate = day, EndDate = day, BatteryId = null };
+        var existing = Assert.Single(await repository.GetDailySummariesAsync(query));
+        await repository.SaveDailySummaryAsync(CreateSavingsSummary(day, .1m, .5m) with { BatteryId = "e3dc", FixedPricePerKwh = .3012m });
+
+        Assert.Null(existing.FixedPricePerKwh);
+        Assert.Equal(.6m, existing.NetSavings);
+        Assert.Equal(.3012m, (await repository.GetDailySummariesAsync(query with { BatteryId = "e3dc" })).Single().FixedPricePerKwh);
+    }
+
+    [Fact]
     public async Task InitializeAsyncCreatesDatabaseAndSeedsDefaultSettings()
     {
         await using var dbContext = CreateDbContext();

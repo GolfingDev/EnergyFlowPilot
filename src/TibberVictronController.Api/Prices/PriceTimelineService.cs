@@ -2,6 +2,7 @@ using TibberVictronController.Api.JointBattery;
 using TibberVictronController.Business.Abstractions;
 using TibberVictronController.Business.Decisions;
 using TibberVictronController.Business.Models;
+using TibberVictronController.Business.Prices;
 using TibberVictronController.Business.Services;
 
 namespace TibberVictronController.Api.Prices;
@@ -41,6 +42,10 @@ public sealed class PriceTimelineService(
         if (upcoming.Count == 0) upcoming = services.GetService<JointBatteryInputCache>()?.Prices.Items ?? [];
         var stored = await TryAsync(() => snapshots.GetAsync(from, until, cancellationToken), "Preisprognose", problems);
 
+        // Recorded and cached prices predate a fixed tariff entered later; the contract price applies in its quarter hours.
+        var fixedTariffs = await FixedTariffSettings.ReadAsync(services.GetService<IControllerSettingStore>(), cancellationToken);
+        past = fixedTariffs.Overlay(past, from, now);
+        upcoming = fixedTariffs.Overlay(upcoming);
         var timeline = PriceTimeline.Build(new PriceTimelineInput(now, from, until, past, upcoming, RetailPriceForecast.Fresh(stored, now)));
         return new PriceTimelineView(timeline, from, until, problems.Count == 0 ? null : string.Join(" ", problems));
     }

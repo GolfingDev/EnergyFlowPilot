@@ -4,6 +4,7 @@ import BatteryPair from './BatteryPair.vue';
 import JointBatteryShadowPanel from './JointBatteryShadowPanel.vue';
 import { jointBatteryUiKey } from './jointBatteryUi';
 import { leitstandCategoryLabels, type DashboardSummaryDto } from '../leitstand/leitstandTypes';
+import { fixedTariffLine } from '../settings/fixedTariff';
 
 const props = defineProps<{ summary: DashboardSummaryDto | null }>();
 const jointUi = inject(jointBatteryUiKey, null);
@@ -28,7 +29,8 @@ const time = (iso: string) => new Date(iso).toLocaleString('de-DE', { timeZone: 
     <div class="energy-overview-heading">
       <div><span class="energy-overview-label">JETZT · ENTSCHEIDUNG</span><h2>{{ current ? leitstandCategoryLabels[current.category] : 'Warte auf aktuelle Daten' }}</h2></div>
       <div class="energy-overview-price"><span class="energy-overview-label">STROMPREIS JETZT</span><strong>{{ price(current?.pricePerKwh, current?.currency) }}</strong>
-        <small v-if="summary?.supplierName">{{ summary.supplierName }}</small>
+        <small v-if="summary?.fixedTariff">{{ fixedTariffLine(summary.fixedTariff) }} · keine Netzladung</small>
+        <small v-else-if="summary?.supplierName">{{ summary.supplierName }}</small>
         <small v-if="summary?.priceSource === 'energyCharts'">Börsendaten: <a href="https://api.energy-charts.info/" target="_blank" rel="noopener noreferrer">Energy-Charts · Fraunhofer ISE</a> + eigener Tarifaufschlag</small>
       </div>
     </div>

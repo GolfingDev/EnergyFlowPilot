@@ -1,3 +1,5 @@
+import type { FixedTariffPeriod } from '../settings/fixedTariff';
+
 export type LeitstandCategory = 'discharge' | 'pvCharge' | 'gridCharge' | 'hold' | 'full' | 'idle';
 export type LeitstandSeverity = 'ok' | 'info' | 'warning' | 'critical';
 
@@ -30,6 +32,8 @@ export interface DashboardCheckDto {
 
 export interface DashboardPlanSlotDto {
   isPriceEstimated: boolean;
+  /** Contract price of a fixed tariff ("Festpreis"), neither published nor estimated by a supplier. */
+  isFixedTariff?: boolean;
   startsAtUtc: string;
   endsAtUtc: string;
   pricePerKwh: number;
@@ -54,8 +58,11 @@ export interface DashboardPlanSegmentDto {
 }
 
 export interface DashboardSummaryDto {
+  /** "fixedTariff" while a fixed tariff applies; otherwise the dynamic supplier's source id. */
   priceSource?: string | null;
   supplierName?: string | null;
+  /** The fixed tariff valid now (its price is the current price); null while dynamic prices apply. */
+  fixedTariff?: FixedTariffPeriod | null;
   createdAtUtc: string;
   overview?: {
     category: LeitstandCategory; reason: string; pricePerKwh: number | null; currency: string | null;

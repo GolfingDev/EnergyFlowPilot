@@ -1317,7 +1317,7 @@ onBeforeUnmount(() => {
               <label class="qm-charge__field"><span>kW</span>
                 <input v-model.number="manualChargePowerKw" type="number" min="0.1" max="50" step="0.1" class="qm-input" />
               </label>
-              <button class="qm-btn qm-btn--start" :disabled="isManualChargeBusy" @click="startManualCharge">▶</button>
+              <button class="qm-btn qm-btn--start" :disabled="isManualChargeBusy || !!manualCharge?.blockedReason" :title="manualCharge?.blockedReason ?? undefined" @click="startManualCharge">▶</button>
               <button class="qm-btn qm-btn--stop" :disabled="!manualCharge?.isActive || isManualChargeBusy" @click="stopManualCharge">■</button>
             </div>
           </div>
@@ -1454,9 +1454,10 @@ onBeforeUnmount(() => {
           <div class="manual-charge-panel__controls control-center-manual-controls">
             <v-text-field v-model.number="manualChargeDurationMinutes" type="number" min="1" max="1440" step="1" label="Minuten" density="compact" hide-details variant="outlined" />
             <v-text-field v-model.number="manualChargePowerKw" type="number" min="0.1" max="50" step="0.1" label="kW" density="compact" hide-details variant="outlined" />
-            <v-btn color="primary" :loading="isManualChargeBusy" @click="startManualCharge">Start</v-btn>
+            <v-btn color="primary" :loading="isManualChargeBusy" :disabled="!!manualCharge?.blockedReason" @click="startManualCharge">Start</v-btn>
             <v-btn variant="outlined" :disabled="!manualCharge?.isActive" :loading="isManualChargeBusy" @click="stopManualCharge">Stop</v-btn>
           </div>
+          <p v-if="manualCharge?.blockedReason" class="text-caption" role="status">{{ manualCharge.blockedReason }}</p>
         </article>
 
         <article class="panel control-center-section control-center-section--warnings">
@@ -1585,9 +1586,10 @@ onBeforeUnmount(() => {
         <div class="manual-charge-panel__controls">
           <v-text-field v-model.number="manualChargeDurationMinutes" type="number" min="1" max="1440" step="1" label="Minuten" density="compact" hide-details variant="outlined" />
           <v-text-field v-model.number="manualChargePowerKw" type="number" min="0.1" max="50" step="0.1" label="kW" density="compact" hide-details variant="outlined" />
-          <v-btn color="primary" :loading="isManualChargeBusy" @click="startManualCharge">Start</v-btn>
+          <v-btn color="primary" :loading="isManualChargeBusy" :disabled="!!manualCharge?.blockedReason" @click="startManualCharge">Start</v-btn>
           <v-btn variant="outlined" :disabled="!manualCharge?.isActive" :loading="isManualChargeBusy" @click="stopManualCharge">Stop</v-btn>
         </div>
+        <p v-if="manualCharge?.blockedReason" class="text-caption" role="status">{{ manualCharge.blockedReason }}</p>
       </section>
 
       <div class="dashboard-content-grid">

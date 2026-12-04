@@ -93,6 +93,14 @@ behauptet. Erst ab dem folgenden lokalen Kalendertag (Europe/Berlin) werden
 Summen mit dem neuen Tarif neu berechnet. Ein Rueckwechsel setzt diese Grenze
 erneut. Alte gespeicherte Tageswerte werden nicht geloescht oder umbewertet.
 
+## Festtarif
+
+Ein befristeter oder unbefristeter Festpreisvertrag wird nicht als weitere Preisquelle ausgewaehlt, sondern in
+`electricityTariff.fixedPeriods` gepflegt (Einstellungen > "Stromtarif & Prognosen" > "Festtarif"). Die zentrale
+Auswahl setzt in diesen Zeitraeumen den Vertragspreis ein und ruft den dynamischen Anbieter dafuer nicht ab; ausserhalb
+gelten automatisch wieder dessen Preise. Festpreise werden nicht in `PublishedPriceSlots` archiviert und nicht als
+Anbieterhistorie verwendet. Details: `docs/20-domain/fixed-tariff.md`.
+
 ## Spaetere Inbetriebnahme
 
 1. E-Mail, Passwort und Kundennummer in den Einstellungen speichern, nicht im Chat.

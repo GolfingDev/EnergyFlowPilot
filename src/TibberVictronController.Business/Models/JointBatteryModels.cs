@@ -15,6 +15,9 @@ public sealed record JointBatterySlot(ForecastTimeSlot TimeSlot, decimal PricePe
     /// (demand left to the grid on purpose or because of a limit), hold and charge.
     /// </summary>
     public bool FollowsDemand { get; init; }
+
+    /// <summary>The slot's price is a fixed-tariff contract price: grid charging is forbidden in it.</summary>
+    public bool IsFixedTariff { get; init; }
 }
 public sealed record JointBatteryPlan(DateTimeOffset CalculatedAtUtc, IReadOnlyList<JointBatteryUnit> Batteries,
     IReadOnlyList<JointBatterySlot> Slots, int MaximumGridImportWatts, IReadOnlyList<string> Warnings)
